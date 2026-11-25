@@ -1425,7 +1425,19 @@ async function adminPage() {
   <div class="wrap"><h1 class="page-t">Utilizadores</h1>
     <p class="page-s">Quem já entrou com uma conta @${esc(d?.domain || 'observador.pt')}. Uma conta bloqueada perde o acesso de imediato e não consegue voltar a entrar.</p>
     ${d ? `<div class="adm-l">${d.users.map(row).join('') || '<div class="card empty">Ainda ninguém entrou.</div>'}</div>` : '<div class="card empty">Não consegui carregar os utilizadores.</div>'}
+    <p class="section-t" style="margin-top:28px">Serviços</p>
+    <div class="card adm-r"><div><b>Claude e ElevenLabs</b><small id="hres">Faz uma chamada mínima a cada modelo do Claude para confirmar que a chave e o saldo estão bons.</small></div><button class="btn" id="hchk">Verificar</button></div>
     <p class="note" style="margin-top:16px">Os administradores definem-se no Render, na variável <b>ADMIN_EMAILS</b> (emails separados por vírgula).</p></div>`;
+  const hb = document.getElementById('hchk');
+  if (hb) hb.onclick = async () => {
+    const out = document.getElementById('hres'); hb.disabled = true; out.textContent = 'A verificar…';
+    try {
+      const r = await api('/api/admin/health');
+      const c = r.claude.length ? r.claude.map(m => m.ok ? `✓ ${esc(m.model)} (${m.ms} ms)` : `✗ ${esc(m.model)}: ${esc(m.error || m.status)}`).join('<br>') : '✗ Claude: falta a ANTHROPIC_API_KEY no servidor';
+      out.innerHTML = `${c}<br>${r.elevenlabs_key ? '✓ ElevenLabs configurada' : '✗ Falta a ELEVENLABS_API_KEY'}`;
+    } catch (e) { out.textContent = 'Não consegui verificar: ' + e.message; }
+    hb.disabled = false;
+  };
   $app.querySelectorAll('[data-bl]').forEach(b => b.onclick = async () => {
     const block = b.dataset.to === '1';
     if (block && !(await askConfirm({ title: 'Bloquear esta conta?', text: `<b>${esc(b.dataset.bl)}</b> deixa de conseguir entrar na plataforma. Podes desbloquear quando quiseres.`, ok: 'Bloquear' }))) return;

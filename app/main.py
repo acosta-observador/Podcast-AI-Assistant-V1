@@ -224,6 +224,30 @@ def admin_users(request: Request):
     return {"users": rows, "domain": ALLOWED_DOMAIN}
 
 
+@app.get("/api/admin/health")
+def admin_health(request: Request):
+    """Testa de verdade o Claude (os dois modelos que a app usa) com uma chamada mínima, e diz se a ElevenLabs está configurada."""
+    _need_admin(request)
+    out = {"anthropic_key": bool(ANTHROPIC_KEY), "elevenlabs_key": bool(API_KEY), "claude": []}
+    if ANTHROPIC_KEY:
+        for model in dict.fromkeys([sounddesign.ANTHROPIC_MODEL, sounddesign.ANTHROPIC_FAST_MODEL]):
+            t0 = time.time()
+            try:
+                r = httpx.post(sounddesign.ANTHROPIC_URL, timeout=30, headers={"x-api-key": ANTHROPIC_KEY, "anthropic-version": "2023-06-01"},
+                               json={"model": model, "max_tokens": 5, "messages": [{"role": "user", "content": "Responde só: ok"}]})
+                if r.status_code == 200:
+                    out["claude"].append({"model": model, "ok": True, "ms": int((time.time() - t0) * 1000)})
+                else:
+                    try:
+                        msg = r.json().get("error", {}).get("message", r.text[:200])
+                    except Exception:
+                        msg = r.text[:200]
+                    out["claude"].append({"model": model, "ok": False, "status": r.status_code, "error": msg})
+            except Exception as e:
+                out["claude"].append({"model": model, "ok": False, "error": str(e)[:200]})
+    return out
+
+
 @app.post("/api/admin/users/block")
 def admin_block(request: Request, body: dict = Body(...)):
     _need_admin(request)
