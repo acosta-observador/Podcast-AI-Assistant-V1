@@ -73,6 +73,17 @@ def scene_context(an: dict, sc: dict) -> str:
         lines.append("Entrevistados nesta cena: " + ", ".join(sc["speakers"]))
     if sc.get("words"):
         lines.append(f"Narração: {sc['words']} palavras (cerca de {max(10, round(sc['words'] / 2.6))} segundos)")
+    b = sc.get("brief") or {}
+    if b.get("summary"):
+        lines.append("RESUMO DA CENA: " + b["summary"])
+    if b.get("setting"):
+        lines.append("Lugar, época e acústica: " + b["setting"])
+    if b.get("mood"):
+        lines.append("Clima: " + b["mood"])
+    if b.get("palette"):
+        lines.append("Fontes de som prováveis: " + "; ".join(b["palette"][:10]))
+    if b.get("layering"):
+        lines.append("Camadas sugeridas: " + b["layering"])
     if len(scenes) > 1:
         lines.append("O episódio, cena a cena: " + " | ".join(f"{x['n']}. {scene_label(x)[:70]}" for x in scenes if scene_label(x)))
     return "\n".join(lines)
@@ -169,6 +180,50 @@ def _call(system: str, user: str, key: str, max_tokens: int, timeout: int = 300,
         raise RuntimeError(f"O Claude devolveu JSON inválido ({e}). Início da resposta: {text[:160]!r}")
 
 
+# ---------- resumo de cada cena (Claude) ----------
+SUMMARY_SYSTEM = """És o sonoplasta e argumentista de áudio de um podcast true crime em português (Podcast Plus, Observador). Recebes TODAS as
+cenas de um episódio, com o texto da narração e os excertos de entrevista. Para cada cena escreves uma ficha curta que depois serve para
+escolher e escrever os sons (efeitos, ambientes, música) com muito mais critério.
+
+Para cada cena devolves:
+- "summary": 2 a 3 frases em português: o que acontece, quem está lá, o que está em jogo, o ponto de viragem. Factos do texto, sem inventar.
+- "setting": lugar, época e acústica em poucas palavras ("esquadra da PJ, 1998, sala fechada com eco de tijoleira e telefones fixos").
+- "mood": o clima emocional e o arco do som ("tensão contida que sobe até ao confronto, depois silêncio").
+- "palette": 4 a 8 fontes de som concretas e específicas que esta cena pede, no tempo e lugar certos (objetos, materiais, ações, pessoas),
+  em português. Nada de genérico: "porta de ferro de cela a fechar" e não "porta".
+- "layering": 1 a 2 frases sobre COMO pôr em camadas os sons desta cena: o que é fundo contínuo, o que são pontuais, que momentos merecem
+  várias camadas ao mesmo tempo (ex.: impacto + detalhe + cauda no espaço) e o que deve ficar em silêncio.
+
+Só usas o que o texto diz ou o que é típico do lugar e da época. Negações, hipóteses e metáforas não são acontecimentos.
+Responde APENAS com JSON: {"scenes": [{"n": 1, "summary": "...", "setting": "...", "mood": "...", "palette": ["..."], "layering": "..."}]}"""
+
+
+def summarize_scenes(an: dict, key: str) -> dict[int, dict]:
+    """Uma chamada ao Claude para o episódio todo: ficha de cada cena. Devolve {n: brief}."""
+    items = an.get("items") or []
+    parts = []
+    for sc in an.get("scenes", []):
+        mine = [it for it in items if sc["from"] <= it["id"] <= sc["to"] and it["type"] in VISIBLE]
+        body = "\n".join(f"{'NARRAÇÃO' if it['type'] == 'narracao' else 'ENTREVISTA'}: {it['text'][:900]}" for it in mine)
+        title = f" · {sc['title']}" if sc.get("title") and not _AUTO_TITLE.match(sc["title"]) else ""
+        parts.append(f"=== CENA {sc['n']}{title} ===\n{body[:7000]}")
+    data = _call(SUMMARY_SYSTEM, "\n\n".join(parts), key, 9000, timeout=420, model=sd.ANTHROPIC_MODEL)
+    out: dict[int, dict] = {}
+    for x in data.get("scenes", []):
+        try:
+            n = int(x.get("n"))
+        except (TypeError, ValueError):
+            continue
+        out[n] = {"summary": str(x.get("summary", "")).strip()[:700], "setting": str(x.get("setting", "")).strip()[:300],
+                  "mood": str(x.get("mood", "")).strip()[:300],
+                  "palette": [str(p).strip()[:80] for p in (x.get("palette") or []) if str(p).strip()][:10],
+                  "layering": str(x.get("layering", "")).strip()[:500]}
+    if not out:
+        raise RuntimeError("O Claude não devolveu resumos das cenas.")
+    return out
+
+
+# ---------- linhas de som: sugestões ----------
 SUGGEST_SYSTEM = """És o sonoplasta de um podcast true crime em português (Podcast Plus, Observador). Recebes o texto de UMA cena, parágrafo
 a parágrafo, e sugeres os sons a ir buscar a um gerador de efeitos sonoros (ElevenLabs) para os pôr na linha do tempo.
 Tom: sombrio, tenso, sóbrio e realista. O objetivo é uma cena BEM PREENCHIDA de sons, não uma cena despida.
@@ -177,7 +232,8 @@ Cada parágrafo tem uma etiqueta: NARRAÇÃO (lida pelo narrador) ou ENTREVISTA 
 Só sugeres sons para parágrafos de NARRAÇÃO. Alguns parágrafos mostram "já tem": são sons que já estão escritos; não os repitas,
 acrescenta outros.
 
-Escreve cada som numa linha curta, em português, com 3 a 8 palavras e UM só som. Exemplos: "porta pesada a fechar",
+Escreve cada som numa linha curta, em português, com 3 a 8 palavras e UM só som, ESPECÍFICO e com personalidade: o material, o estado
+e o lugar importam ("porta de ferro enferrujada de cela" e não "porta"). Exemplos: "porta pesada a fechar",
 "telefone fixo a tocar duas vezes", "carros a buzinar ao longe", "avião a passar", "máquina de escrever", "folhear de jornal",
 "passos em corredor", "carimbo sobre papel", "flashes de máquinas fotográficas", "elevador a abrir". Nunca juntes dois sons na
 mesma linha: faz duas linhas. Depois de " @ " podes pôr 3 a 6 palavras EXATAS do parágrafo onde o som entra
@@ -192,6 +248,15 @@ DENSIDADE (importante, não sejas tímido):
 - Quando o texto nomeia um lugar sem nomear objetos, sugere os sons pontuais típicos desse lugar e época: esquadra (telefone a tocar,
   cadeira a arrastar), redação de jornal dos anos 90 (teclas de máquina de escrever, telefone, papel), parlamento (campainha, passos,
   murmúrio curto), tribunal (martelo, porta pesada), rua (carro a passar, passos), casa à noite (porta, chaves, tábua a ranger).
+
+LAYERING (camadas): os momentos importantes da cena (uma entrada num lugar, um impacto, uma descoberta, uma viragem) não levam um
+som só: levam 2 ou 3 sons que acontecem AO MESMO TEMPO e se complementam, cada um com a sua função:
+  1) o corpo, o evento principal ("porta pesada de ferro a bater");
+  2) um detalhe de textura ou de pormenor, noutra gama de frequências ("chaves a tilintar no chão");
+  3) o espaço e a cauda, o que o lugar devolve ("eco longo num corredor de pedra a afastar-se").
+Para as camadas entrarem juntas, escreve as linhas com EXATAMENTE as mesmas palavras depois de " @ ". Cada camada é um som diferente
+(nunca a mesma coisa descrita duas vezes). Usa o "RESUMO DA CENA" e as "Camadas sugeridas" no cabeçalho para decidir onde pôr camadas
+e onde deixar respirar. Num parágrafo calmo, um som só chega.
 
 NÃO sugiras sons de ambiente contínuo (chuva de fundo, trânsito de fundo, sala vazia): o gerador ainda não os faz bem. Sugere sons
 pontuais e concretos. Música: no máximo UMA linha na cena toda, só se a cena a pedir, no parágrafo onde entra, escrita em português
@@ -249,16 +314,28 @@ def suggest_scene(an: dict, n: int, key: str, guide: str = "", notes: str = "") 
     return out
 
 
-NORMALIZE_SYSTEM = """Escreves os prompts finais para a ElevenLabs (efeitos sonoros e música) a partir de pedidos em português ou inglês, para um
+NORMALIZE_SYSTEM = """Escreves os prompts finais para a ElevenLabs (efeitos sonoros SFX v3 e música) a partir de pedidos em português ou inglês, para um
 podcast true crime sombrio e sóbrio. A ElevenLabs não melhora prompts: tudo o que importa tem de estar no teu texto, em inglês.
+Recebes o CONTEXTO DA CENA (resumo, lugar, época, clima, camadas) e, para cada pedido, o parágrafo do guião onde entra. Usa-os para
+tornar cada som específico daquela cena, daquele lugar e daquela época, e nunca genérico.
 Para cada pedido, na mesma ordem, devolve "prompt", "label" (nome curto em português, 2 a 3 palavras) e "duration" em segundos.
 
-EFEITOS (pedido normal): UM só som, mas descrito com riqueza, em 8 a 20 palavras: a fonte e o material, a ação, o espaço acústico
-(sala vazia, corredor de pedra, rua aberta), a distância (close, distant), a textura e a intensidade, e a época se importar.
-Nunca juntes dois sons diferentes num prompt (nada de "X followed by Y"). "duration": 1 a 8 segundos conforme o som.
- Bom: "heavy wooden apartment door slamming shut in an empty stone stairwell, sharp bang with a long dark echo"
- Bom: "old rotary desk phone ringing twice in a quiet office, distant, slightly muffled, 1990s"
- Mau: "door sound" (pobre) e "typewriter followed by phone" (dois sons).
+EFEITOS (pedido normal): UM só som por pedido, descrito com riqueza e personalidade, em 15 a 35 palavras, por esta ordem de ideias:
+  a fonte e o material (heavy oak door, rusty iron cell gate, worn leather shoes), a ação concreta e o seu carácter (slams, drags,
+  creaks slowly), o espaço acústico (empty stone stairwell, small tiled room, open street at night), a distância e o ponto de escuta
+  (close-up, mid distance, far away, through a wall), a textura e a intensidade, a época se importar (1990s), e COMO TERMINA
+  (sharp cut, long echoing tail, slow fade-out).
+  Frases curtas e concretas. Evita palavras vazias (nice, cool, strange) e os sons "de banco de efeitos": quer-se um som com identidade.
+  Nunca juntes dois sons diferentes num prompt (nada de "X followed by Y"): isso é feito com dois pedidos.
+  Bom: "heavy rusty iron cell door slamming shut in an empty concrete corridor, close perspective, sharp metallic bang with a long dark echo that fades away"
+  Bom: "old rotary desk phone ringing twice in a quiet 1990s police office, mid distance, slightly muffled by a closed door, bell with a worn plastic rattle"
+  Mau: "door sound" (pobre) e "typewriter followed by phone" (dois sons).
+"duration" (duração natural, incluindo a cauda; nunca cortes um som a meio): impactos e portas 3 a 5 s; passos, objetos e papel 2 a 5 s;
+  veículos, multidões e máquinas 5 a 12 s. Só abaixo de 2 s para um clique seco.
+
+CAMADAS: se um pedido vier marcado "(camada do mesmo momento que o n)", é uma camada do mesmo momento que outro. Tem de soar a coisa
+DIFERENTE e complementar (outra gama de frequências, outra função: corpo grave, pormenor agudo, cauda do espaço), nunca uma repetição.
+A cauda do espaço pode ser mais longa (6 a 10 s) e mais suave.
 
 MÚSICA (pedidos que começam por "música" ou "music"): um prompt de 20 a 45 palavras, em camadas, como a descrição de uma banda sonora:
 percussão ou ritmo (ex.: soft ticking percussion), harmonia e clima (ominous harmony, melancholic strings), instrumento principal ou
@@ -271,15 +348,27 @@ Sem nomes de artistas. Instrumental. Tem de funcionar como cama discreta sob uma
 Responde APENAS com JSON: {"items": [{"prompt": "...", "label": "...", "duration": n}]}"""
 
 
-def normalize_lines(lines: list[dict], key: str | None) -> list[dict]:
-    """Linhas de som → prompts curtos em inglês (um pedido rápido ao Claude para a cena toda)."""
+def normalize_lines(lines: list[dict], key: str | None, context: str = "") -> list[dict]:
+    """Linhas de som → prompts ricos em inglês (um pedido ao Claude para a cena toda, com o resumo da cena como contexto)."""
     fallback = [{"prompt": l["text"], "label": " ".join(l["text"].split()[:3]),
                  "duration": 20.0 if l["kind"] == "music" else 3.0} for l in lines]
     if not key or not lines:
         return fallback
     try:
-        req = "\n".join(f"{i + 1}. {'música: ' if l['kind'] == 'music' else ''}{l['text']}" for i, l in enumerate(lines))
-        data = _call(NORMALIZE_SYSTEM, req, key, 6000, timeout=120, model=sd.ANTHROPIC_MODEL)
+        seen: dict[tuple, int] = {}
+        rows = []
+        for i, l in enumerate(lines):
+            tag = ""
+            if l.get("anchor") and l["kind"] != "music":
+                k = (l.get("para", "")[:60], l["anchor"].lower())
+                if k in seen:
+                    tag = f" (camada do mesmo momento que o {seen[k]})"
+                else:
+                    seen[k] = i + 1
+            para = f"\n   parágrafo: {l['para'][:260]}" if l.get("para") else ""
+            rows.append(f"{i + 1}. {'música: ' if l['kind'] == 'music' else ''}{l['text']}{tag}{para}")
+        req = (f"CONTEXTO DA CENA:\n{context}\n\n" if context.strip() else "") + "PEDIDOS:\n" + "\n".join(rows)
+        data = _call(NORMALIZE_SYSTEM, req, key, 8000, timeout=180, model=sd.ANTHROPIC_MODEL)
         items = data.get("items", [])
         if len(items) != len(lines):
             return fallback
@@ -289,7 +378,7 @@ def normalize_lines(lines: list[dict], key: str | None) -> list[dict]:
                 dur = float(x.get("duration", fb["duration"]))
             except (TypeError, ValueError):
                 dur = fb["duration"]
-            out.append({"prompt": str(x.get("prompt") or fb["prompt"])[:300], "label": str(x.get("label") or fb["label"])[:40], "duration": dur})
+            out.append({"prompt": str(x.get("prompt") or fb["prompt"])[:450], "label": str(x.get("label") or fb["label"])[:40], "duration": dur})
         return out
     except Exception:
         return fallback
@@ -307,7 +396,7 @@ def cues_for_scene(an: dict, n: int, tl: dict, key: str | None) -> tuple[list[di
     flat = [(iid, k, len(ls), l) for iid, ls in scene_lines(an, sc).items() for k, l in enumerate(ls)]
     if not flat:
         return [], 0
-    norm = normalize_lines([f[3] for f in flat], key)
+    norm = normalize_lines([{**f[3], "para": items[f[0]]["text"]} for f in flat], key, scene_context(an, sc))
     cues, skipped = [], 0
     for (iid, k, m, l), nm in zip(flat, norm):
         blk = items[iid].get("block")
@@ -330,9 +419,9 @@ def cues_for_scene(an: dict, n: int, tl: dict, key: str | None) -> tuple[list[di
                          "desc": l["text"], "anchor": l["anchor"]})
             continue
         parts = sd.split_prompt(nm["prompt"])
-        dur = max(0.8, min(10.0, nm["duration"]))
+        dur = max(1.5, min(12.0, nm["duration"]))
         for j, part in enumerate(parts):
             cues.append({"kind": "sfx", "label": nm["label"] if j == 0 else f"{nm['label']} ({j + 1})", "prompt": part, "block": blk,
-                         "start": round(min(start + j * dur / len(parts), b["end"] - 0.3), 2), "dur": round(max(0.8, dur / len(parts)), 2),
+                         "start": round(min(start + j * dur / len(parts), b["end"] - 0.3), 2), "dur": round(max(1.5, dur / len(parts)), 2),
                          "gain": sd.DEFAULT_GAIN["sfx"], "desc": l["text"], "anchor": l["anchor"]})
     return cues, skipped

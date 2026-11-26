@@ -22,6 +22,9 @@ ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
 ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5")
 ANTHROPIC_FAST_MODEL = os.getenv("ANTHROPIC_FAST_MODEL", "claude-haiku-4-5-20251001")
 SFX_URL = "https://api.elevenlabs.io/v1/sound-generation"
+SFX_MODEL = os.getenv("ELEVEN_SFX_MODEL", "eleven_text_to_sound_v3")      # SFX v3: segue melhor prompts com várias instruções
+SFX_FALLBACK_MODEL = "eleven_text_to_sound_v2"
+SFX_INFLUENCE = float(os.getenv("ELEVEN_SFX_INFLUENCE", "0.5"))
 MUSIC_URL = "https://api.elevenlabs.io/v1/music"
 N_SFX_LANES = 5
 AMB_LANE = N_SFX_LANES
@@ -371,9 +374,11 @@ def generate(cue: dict, eleven_key: str, dst: Path) -> None:
         if r.status_code in (400, 403, 404, 422) and MUSIC_MODEL:      # modelo indisponível neste plano: usa o modelo por defeito
             r = httpx.post(MUSIC_URL, headers=headers, timeout=300, json=body)
     else:
-        r = httpx.post(SFX_URL, headers=headers, timeout=120,
-                       json={"text": cue["prompt"], "duration_seconds": round(max(0.5, min(cue["dur"], 30)), 1),
-                             "prompt_influence": 0.5})
+        body = {"text": cue["prompt"], "duration_seconds": round(max(0.5, min(cue["dur"], 30)), 1),
+                "prompt_influence": SFX_INFLUENCE}
+        r = httpx.post(SFX_URL, headers=headers, timeout=120, json={**body, "model_id": SFX_MODEL})
+        if r.status_code in (400, 403, 404, 422) and SFX_MODEL != SFX_FALLBACK_MODEL:      # v3 indisponível nesta conta: usa o v2
+            r = httpx.post(SFX_URL, headers=headers, timeout=120, json={**body, "model_id": SFX_FALLBACK_MODEL})
     if r.status_code != 200:
         raise RuntimeError(f"A ElevenLabs devolveu {r.status_code}: {r.text[:300]}")
     dst.write_bytes(r.content)

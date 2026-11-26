@@ -79,8 +79,14 @@ a{color:var(--accent);text-decoration:none}
 .tl-inner{min-width:100%}
 .tl-row{display:flex;border-bottom:1px solid var(--line)}
 .tl-row:last-child{border-bottom:0}
-.tl-lbl{position:sticky;left:0;z-index:3;background:var(--card);width:170px;flex:none;box-sizing:border-box;padding:0 8px 0 14px;display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:6px;font-size:14px;font-weight:600}
+.tl-lbl{position:sticky;left:0;z-index:3;background:var(--card);width:216px;flex:none;box-sizing:border-box;padding:0 8px 0 14px;display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:6px;font-size:14px;font-weight:600}
 .tl-lbl .lt{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ms-g{display:flex;gap:3px;margin-left:auto;flex:none}
+.ms{width:22px;height:22px;border-radius:6px;font-size:11px;font-weight:700;line-height:1;color:var(--muted);background:var(--panel);display:grid;place-items:center;transition:transform .15s var(--ease-out),background-color .15s ease,color .15s ease}
+.ms:active{transform:scale(.92)}
+@media (hover:hover) and (pointer:fine){.ms:hover{background:var(--hover);color:var(--accent)}}
+.ms.m.on{background:#d9822b;color:#fff}.ms.s.on{background:#e3b505;color:#2a2200}
+.tl-row.off .tl-lane{opacity:.32}.tl-row .tl-lane{transition:opacity .15s ease}
 .trk-dl{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:var(--muted);flex:none}
 @media (hover:hover) and (pointer:fine){.trk-dl:hover:not(:disabled){background:var(--hover);color:var(--accent)}}.trk-dl:disabled{opacity:.3;cursor:default}
 .trk-dl svg{width:15px;height:15px}
@@ -90,7 +96,7 @@ a{color:var(--accent);text-decoration:none}
 .tl-lbl.rl{background:var(--panel)}
 .tl-ruler span{position:absolute;top:7px;padding-left:6px;font-size:11px;color:var(--muted);border-left:1px solid var(--faint);height:16px;line-height:14px;font-variant-numeric:tabular-nums;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 .tl-wrap{position:relative}
-.tl-ov{position:absolute;top:0;bottom:0;left:170px;right:0;pointer-events:none}
+.tl-ov{position:absolute;top:0;bottom:0;left:216px;right:0;pointer-events:none}
 .tl-ph{position:absolute;top:0;bottom:0;width:2px;background:var(--accent);margin-left:-1px}
 .clip{position:absolute;top:6px;bottom:6px;border-radius:8px;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;padding:4px 8px;font-size:12px;font-weight:600;white-space:nowrap;text-align:left;cursor:pointer;min-width:6px}
 .clip .nm{overflow:hidden;text-overflow:ellipsis}
@@ -719,6 +725,7 @@ h1,.page-t{text-wrap:balance}
 .ind-i .rp{font-size:13px;color:var(--muted);margin:4px 0 0}
 .ind-i .ac{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .ind-i .ac .btn{height:28px;padding:0 12px;font-size:13px}
+.brief-t{display:flex;flex-direction:column;gap:6px;margin-top:10px;font-size:14px;line-height:1.45}.brief-t b{display:block;font-size:12px;letter-spacing:.04em;color:var(--muted);text-transform:uppercase;font-weight:600}
 .ind-tip{display:flex;gap:10px;align-items:flex-start;margin:0 0 18px;padding:10px 14px;border-radius:14px;background:var(--accent-soft,#e8f0fb);color:var(--text);font-size:14px;line-height:1.45}.ind-tip svg{flex:none;margin-top:2px;color:var(--accent)}
 .ind-f{margin:10px 0 0;display:flex;flex-direction:column;gap:8px}
 .ind-f textarea{width:100%;min-height:72px;border-radius:12px;border:1px solid var(--line);background:#fff;padding:10px 12px;font:inherit;font-size:15px;color:var(--text);resize:vertical}
@@ -858,7 +865,7 @@ async function api(path, opts = {}) {
 /* ---------- navegação ---------- */
 window.addEventListener('hashchange', route);
 async function route() {
-  stopAudio(); clearTimeout(S.poll); stopStructure(); clearTimeout(ST.poll); clearTimeout(AN.poll); clearTimeout(MA.poll); clearTimeout(RV.poll); stopReviewAudio(); player.onloadedmetadata = player.ontimeupdate = player.onpause = player.onplay = null; if (!player.paused) player.pause();
+  stopAudio(); clearTimeout(S.poll); stopStructure(); player.muted = false; clearTimeout(ST.poll); clearTimeout(AN.poll); clearTimeout(MA.poll); clearTimeout(RV.poll); stopReviewAudio(); player.onloadedmetadata = player.ontimeupdate = player.onpause = player.onplay = null; if (!player.paused) player.pause();
   const role = getRole();
   if (location.hash === '#/admin') return adminPage();
   if (!role) return gatePage();
@@ -988,7 +995,7 @@ async function projectPage() {
 
 /* ---------- Análise de Guião ---------- */
 const AN = { id: null, data: null, poll: null };
-const anRunning = a => a.status === 'a sugerir sons';
+const anRunning = a => a.status === 'a sugerir sons' || a.status === 'a resumir cenas';
 const nLines = t => (t || '').split('\n').filter(l => l.trim()).length;
 
 async function analisePage(wanted, scene) {
@@ -1065,6 +1072,7 @@ function renderAnalysis() {
   const epOpts = S.list.map(e => `<option value="${e.id}" ${e.id === AN.id ? 'selected' : ''}>${esc(e.title)}</option>`).join('');
   const total = scenes.reduce((a, s) => a + soundsIn(s), 0);
   const status = !d.claude ? 'Falta a chave da Anthropic no servidor: podes escrever os sons à mão, mas não pedir sugestões ao Claude.'
+    : an.status === 'a resumir cenas' ? 'O Claude está a ler o episódio e a resumir cada cena…'
     : an.status === 'a sugerir sons' ? `O Claude está a sugerir sons, ${an.done} de ${an.total} cenas…`
     : '';
   const errs = Object.entries(an.errors || {}).map(([n, m]) => `<div class="errbox" style="margin:0 0 12px">Cena ${n}: ${esc(m)}</div>`).join('');
@@ -1072,6 +1080,7 @@ function renderAnalysis() {
       <p class="page-s">${sc ? `Cena ${sc.n}: ${esc(scLabel(sc))}` : 'As cenas do guião. Abre uma cena para ver os parágrafos e escrever, ao lado, os sons a ir buscar à ElevenLabs.'}</p></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <select class="epsel" id="anep" aria-label="Episódio">${epOpts}</select>
+ ${sc ? '' : `<button class="btn" id="ansum" ${S.demo || busy || !d.claude ? 'disabled' : ''} title="O Claude lê o episódio e escreve uma ficha de cada cena: lugar, clima, fontes de som e camadas. Melhora as sugestões e os prompts da ElevenLabs.">${I.spark}${scenes.some(s => s.brief) ? 'Refazer resumos' : 'Resumir cenas'}</button>`}
         ${sc ? '' : `<button class="btn blue" id="anall" ${S.demo || busy || !d.claude ? 'disabled' : ''}>${I.spark}${busy ? 'A sugerir…' : 'Sugerir sons para as cenas'}</button>`}
       </div></div>
       ${status ? `<p class="st-note" style="margin:0 0 16px">${esc(status)}</p>` : ''}${errs}
@@ -1083,7 +1092,13 @@ function renderAnalysis() {
       <div class="projs" style="margin-top:0">${scenes.map(s => { const np = visible(s).filter(it => it.type === 'narracao').length, ns = soundsIn(s); return `
         <a class="card fcard" href="#/analise/${AN.id}/${s.n}"><b style="font-size:13px;color:var(--muted);letter-spacing:.04em">CENA ${s.n}</b>
           <b style="font-size:17px;line-height:1.3">${esc(scLabel(s))}</b>
+          ${s.brief?.summary ? `<span style="font-size:13px;line-height:1.4">${esc(s.brief.summary.length > 150 ? s.brief.summary.slice(0, 150) + '…' : s.brief.summary)}</span>` : ''}
           <span>${np} parágrafos · ${ns ? `<b style="color:var(--accent)">${ns} sons</b>` : 'sem sons ainda'}</span></a>`; }).join('')}</div></div>`);
+    document.getElementById('ansum').onclick = async () => {
+      const force = scenes.some(s => s.brief?.edited) && confirm('Algumas fichas foram editadas por ti. Refazer substitui-as também? (Cancelar mantém as tuas.)');
+      try { await api(`/api/episodes/${AN.id}/analysis/summaries`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ force }) }); } catch (e) { alert(e.message); return; }
+      loadAnalysis();
+    };
     document.getElementById('anall').onclick = async () => {
       const missing = scenes.filter(s => soundsIn(s) === 0).length, replace = missing === 0;
       if (replace && !confirm('Todas as cenas já têm sons. Voltar a pedir sugestões substitui o que lá está, incluindo as tuas edições. Continuar?')) return;
@@ -1098,6 +1113,11 @@ function renderAnalysis() {
           <div class="snd-wrap" data-item="${it.id}">${cellHTML(an, it.id)}</div></div>`).join('');
     $app.innerHTML = shell('analise', `${S.demo ? '<div class="banner">Demonstração: os dados são fictícios.</div>' : ''}<div class="wrap">
       <p style="margin:0 0 12px"><a class="back" href="#/analise/${AN.id}">${I.chevL}Todas as cenas</a></p>${head}
+      ${(() => { const b = sc.brief; return b ? `<div class="card an-sc brief" style="margin-bottom:12px"><b style="font-size:13px;letter-spacing:.04em;color:var(--muted)">RESUMO DA CENA (Claude)</b>
+        <textarea id="brief" rows="3" maxlength="700" style="width:100%;margin:8px 0 0;border-radius:12px;border:1px solid var(--line);background:var(--bg);padding:10px 12px;font:inherit;font-size:15px;color:var(--text);resize:vertical" ${S.demo ? 'disabled' : ''}>${esc(b.summary || '')}</textarea>
+        <div class="brief-t">${b.setting ? `<span><b>Lugar e época</b>${esc(b.setting)}</span>` : ''}${b.mood ? `<span><b>Clima</b>${esc(b.mood)}</span>` : ''}${b.layering ? `<span><b>Camadas</b>${esc(b.layering)}</span>` : ''}</div>
+        ${b.palette?.length ? `<p class="note" style="margin:8px 0 0"><b>Fontes de som:</b> ${b.palette.map(esc).join(' · ')}</p>` : ''}
+        <p class="note" style="margin:8px 0 0">O Claude usa isto para sugerir sons e escrever os prompts da ElevenLabs. Podes corrigir o resumo: guarda sozinho.</p></div>` : ''; })()}
       <div class="card an-sc">
         <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-end">
           <label class="field" style="flex:1 1 320px;margin:0">Notas para o Claude sobre esta cena (opcional)
@@ -1110,6 +1130,9 @@ function renderAnalysis() {
           Opcional: <b>@ palavras do texto</b> no fim para escolher onde entra (ex.: <i>porta pesada a fechar @ A sede da Polícia</i>) e <b>música:</b> no início para pedir música. Guarda sozinho.</p>
         <div class="an-grid" style="margin-top:12px"><div class="an-head">PARÁGRAFOS</div><div class="an-head">SONS A IR BUSCAR À ELEVENLABS</div>${rows}</div></div></div>`);
     $app.querySelectorAll('.snd-wrap').forEach(w => bindCell(an, w));
+    const br = document.getElementById('brief');
+    if (br) br.onblur = async () => { if (br.value.trim() === (sc.brief?.summary || '').trim()) return;
+      await api(`/api/episodes/${AN.id}/analysis/brief`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scene: sc.n, summary: br.value }) }).catch(showErr); sc.brief = { ...sc.brief, summary: br.value.trim(), edited: true }; };
     document.getElementById('anclr').onclick = async () => {
       if (!soundsIn(sc) || !confirm(`Apagar os ${soundsIn(sc)} sons escritos nesta cena? Não se pode desfazer.`)) return;
       try { await api(`/api/episodes/${AN.id}/analysis/clear`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scene: sc.n }) }); } catch (e) { alert(e.message); return; }
@@ -1882,7 +1905,7 @@ function renderMaestro() {
 }
 
 /* ---------- Esqueleto ---------- */
-const ST = { id: null, data: null, scene: 0, sel: null, t: 0, v0: 0, v1: 60, playing: false, raf: 0, t0: 0, tBase: 0, audios: {}, poll: null, prev: null, zoom: 1, gz: 1, draft: {}, add: null };
+const ST = { mute: {}, solo: {}, id: null, data: null, scene: 0, sel: null, t: 0, v0: 0, v1: 60, playing: false, raf: 0, t0: 0, tBase: 0, audios: {}, poll: null, prev: null, zoom: 1, gz: 1, draft: {}, add: null };
 const clock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 const fmtT = s => { s = Math.max(0, s); const m = Math.floor(s / 60); return m + ':' + (s % 60).toFixed(1).padStart(4, '0'); };
 const running = st => st.status === 'a planear' || st.status === 'a gerar' || st.batch > 0 || (st.clips || []).some(c => c.state === 'a gerar');
@@ -1926,7 +1949,7 @@ async function loadStructure() {
 function ticksHTML() {
   const sc = document.getElementById('tlscroll'), span = ST.v1 - ST.v0;
   const w = sc && sc.clientWidth > 300 ? sc.clientWidth : Math.max(600, window.innerWidth - 300);
-  const lane = (w - 170) * ST.zoom, pps = lane / span;
+  const lane = (w - 216) * ST.zoom, pps = lane / span;
   const step = [1, 2, 5, 10, 15, 30, 60, 120, 300].find(x => x * pps >= 70) || 300, out = [];
   for (let t = Math.ceil(ST.v0 / step) * step; t <= ST.v1; t += step) out.push(`<span style="left:${((t - ST.v0) / span * 100).toFixed(3)}%">${clock(t)}</span>`);
   return out.join('');
@@ -1935,11 +1958,11 @@ function ticksHTML() {
 function applyZoom(z, clientX) {
   const sc = document.getElementById('tlscroll'), inn = document.getElementById('tlinner'); if (!sc || !inn) return;
   const rect = sc.getBoundingClientRect();
-  const ax = Math.max(170, clientX != null ? clientX - rect.left : (rect.width + 170) / 2);
-  const frac = (sc.scrollLeft + ax - 170) / Math.max(1, inn.clientWidth - 170);
+  const ax = Math.max(216, clientX != null ? clientX - rect.left : (rect.width + 216) / 2);
+  const frac = (sc.scrollLeft + ax - 216) / Math.max(1, inn.clientWidth - 216);
   ST.zoom = Math.max(1, Math.min(24, z));
-  inn.style.width = `calc(170px + (100% - 170px) * ${ST.zoom})`;
-  sc.scrollLeft = frac * (inn.clientWidth - 170) + 170 - ax;
+  inn.style.width = `calc(216px + (100% - 216px) * ${ST.zoom})`;
+  sc.scrollLeft = frac * (inn.clientWidth - 216) + 216 - ax;
   document.getElementById('ruler').innerHTML = ticksHTML();
   const l = document.getElementById('zlbl'); if (l) l.textContent = Math.round(ST.zoom * 100) + '%';
 }
@@ -1953,7 +1976,8 @@ function renderStructure() {
   const nar = tl.blocks.filter(b => inView(b.start, b.end)).map(b => `<button class="clip nar" style="left:${pct(b.start)}%;width:${(b.end - b.start) / span * 100}%" data-seek="${b.start}" title="${esc(b.text)}"><span class="nm">Bloco ${b.block}</span><span class="bars">${bars(b.peaks, 8)}</span></button>`).join('');
   const lane = k => st.clips.filter(c => c.lane === k && inView(c.start, c.start + c.dur)).map(c => `<button class="clip ${c.kind === 'music' ? 'mus' : c.kind === 'ambience' ? 'amb' : 'sfx'} ${c.state === 'a gerar' ? 'gen' : ''} ${c.state === 'erro' ? 'err' : ''} ${ST.sel === c.id ? 'sel' : ''}" style="left:${pct(c.start)}%;width:${c.dur / span * 100}%" data-clip="${c.id}"><span class="nm">${esc(c.label)}${c.state === 'a gerar' ? ', a gerar…' : c.state === 'erro' ? ', erro' : ''}</span><span class="bars">${bars(c.peaks, 8)}</span></button>`).join('');
   const laneHas = k => st.clips.some(c => (c.lane === k || (k === SFX_LANES + 1 && c.lane === SFX_LANES + 2)) && c.state === 'gerado' && (!scene || c.scene === scene.n));
-  const row = (k, name, sub, h) => `<div class="tl-row" style="height:${h}px"><div class="tl-lbl"><span class="lt">${name}<small>${sub}</small></span>
+  const msb = k => `<span class="ms-g"><button class="ms m" type="button" data-mute="${k}" title="Mute: cala esta faixa" aria-label="Mute ${k === 'nar' ? 'da narração' : 'da faixa'}" aria-pressed="false">M</button><button class="ms s" type="button" data-solo="${k}" title="Solo: só se ouve esta faixa" aria-label="Solo ${k === 'nar' ? 'da narração' : 'da faixa'}" aria-pressed="false">S</button></span>`;
+  const row = (k, name, sub, h) => `<div class="tl-row" data-trk="${k}" style="height:${h}px"><div class="tl-lbl"><span class="lt">${name}<small>${sub}</small></span>${msb(k)}
     <button class="trk-dl" type="button" data-dl="${k === SFX_LANES + 1 ? 'music' : k}" title="${k === SFX_LANES + 1 ? 'Descarregar toda a música (camas e stems)' : 'Descarregar a faixa ' + name}${scene ? ' (' + scene.title + ')' : ' (episódio todo)'}" aria-label="Descarregar ${k === SFX_LANES + 1 ? 'toda a música' : 'a faixa ' + name}" ${S.demo || !laneHas(k) ? 'disabled' : ''}>${I.dl}</button></div><div class="tl-lane" data-lane="${k}">${lane(k)}</div></div>`;
   const scnRow = ST.scene === 0 ? `<div class="tl-row" style="height:36px"><div class="tl-lbl"><span class="lt">Cenas<small>Estrutura</small></span></div><div class="tl-lane">${tl.scenes.map(x => `<button class="clip scn" style="left:${pct(x.start)}%;width:${(x.end - x.start) / span * 100}%" data-scene="${x.n}">${esc(x.title)}</button>`).join('')}</div></div>` : '';
   const chips = `<button class="sc-chip ${ST.scene === 0 ? 'on' : ''}" data-scene="0">Todas</button>` + tl.scenes.map(x => `<button class="sc-chip ${ST.scene === x.n ? 'on' : ''}" data-scene="${x.n}" title="${esc(x.subtitle || '')}">${esc(x.title)}${sceneClips(x.n).length ? I.check : ''}</button>`).join('');
@@ -1998,11 +2022,11 @@ function renderStructure() {
         <div class="tl-bar"><button class="play" id="tplay" aria-label="Ouvir" ${S.demo ? 'disabled' : ''}>${ST.playing ? I.stop : I.play}</button>
           <span class="tl-time" id="ttime">${fmtT(ST.t)}</span><span class="st-note">${esc(info)}</span><span style="flex:1"></span><span class="st-note" id="stnote">${esc(status)}</span>
           <button class="chip" id="zout" aria-label="Menos zoom">−</button><span class="st-note" id="zlbl" style="min-width:38px;text-align:center">${Math.round(ST.zoom * 100)}%</span><button class="chip" id="zin" aria-label="Mais zoom">+</button></div>
-        <div class="tl-scroll" id="tlscroll"><div class="tl-inner" id="tlinner" style="width:calc(170px + (100% - 170px) * ${ST.zoom})">
+        <div class="tl-scroll" id="tlscroll"><div class="tl-inner" id="tlinner" style="width:calc(216px + (100% - 216px) * ${ST.zoom})">
         <div class="tl-row"><div class="tl-lbl rl" style="height:30px"></div><div class="tl-lane tl-ruler" id="ruler">${ticksHTML()}</div></div>
         <div class="tl-wrap">
           ${scnRow}
-          <div class="tl-row" style="height:84px"><div class="tl-lbl"><span class="lt">Narração<small>Takes</small></span>
+          <div class="tl-row" data-trk="nar" style="height:84px"><div class="tl-lbl"><span class="lt">Narração<small>Takes</small></span>${msb('nar')}
             <button class="trk-dl" type="button" data-dlnar title="${scene ? 'Descarregar a narração desta cena' : 'Descarregar a narração do episódio (áudio montado)'}" aria-label="Descarregar a narração" ${S.demo ? 'disabled' : ''}>${I.dl}</button></div><div class="tl-lane">${nar}</div></div>
           ${Array.from({ length: SFX_LANES }, (_, k) => row(k, 'Efeitos ' + (k + 1), 'Sound design', 44)).join('')}
           ${st.clips.some(c => c.lane === SFX_LANES) ? row(SFX_LANES, 'Ambiente', 'Sound design', 44) : ''}
@@ -2052,6 +2076,9 @@ function renderStructure() {
   document.querySelector('[data-dlnar]').onclick = e => dlMenu(e.currentTarget, [
     ['Áudio (WAV)', () => scene ? (location.href = `/api/episodes/${ST.id}/export/narration?scene=${scene.n}`) : downloadMontage()],
     ['AAF para o Pro Tools', () => exportAaf(scene ? scene.n : null, document.getElementById('aaffmt').value, true)]]);
+  $app.querySelectorAll('[data-mute]').forEach(b => b.onclick = () => { const k = b.dataset.mute; ST.mute[k] = !ST.mute[k]; applyMS(); });
+  $app.querySelectorAll('[data-solo]').forEach(b => b.onclick = () => { const k = b.dataset.solo; ST.solo[k] = !ST.solo[k]; applyMS(); });
+  applyMS();
   $app.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => { if (!S.demo) location.href = `/api/episodes/${ST.id}/export/track/${b.dataset.dl}${q}`; });
   applyZoom(ST.zoom);
   sc.scrollLeft = keepLeft;
@@ -2265,6 +2292,16 @@ function movePlayhead() {
   if (ph) ph.style.left = ((ST.t - ST.v0) / (ST.v1 - ST.v0) * 100) + '%';
   if (tt) tt.textContent = fmtT(ST.t);
 }
+/* mute / solo por faixa: com algum solo ligado só se ouvem as faixas em solo; senão ouve-se tudo menos as em mute */
+const anySolo = () => Object.values(ST.solo).some(Boolean);
+const audible = k => anySolo() ? !!ST.solo[k] : !ST.mute[k];
+function applyMS() {
+  document.querySelectorAll('[data-mute]').forEach(b => { const on = !!ST.mute[b.dataset.mute]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  document.querySelectorAll('[data-solo]').forEach(b => { const on = !!ST.solo[b.dataset.solo]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  document.querySelectorAll('.tl-row[data-trk]').forEach(r => r.classList.toggle('off', !audible(r.dataset.trk)));
+  player.muted = !audible('nar');
+  for (const id in ST.audios) { const c = ST.data?.structure.clips.find(x => x.id === id); if (c) ST.audios[id].muted = !audible(String(c.lane)); }
+}
 function stopClips() { for (const k in ST.audios) ST.audios[k].pause(); ST.audios = {}; }
 function playStructure() {
   if (ST.playing) return stopStructure(true);
@@ -2289,14 +2326,14 @@ function loopStructure() {
     } else if (!player.paused) player.pause();
     for (const c of ST.data.structure.clips) {
       const on = c.state === 'gerado' && t >= c.start && t < c.start + c.dur, a = ST.audios[c.id];
-      if (on && !a) { const x = ST.audios[c.id] = new Audio(`/api/episodes/${ST.id}/structure/clips/${c.id}/audio`); x.currentTime = t - c.start; x.volume = Math.min(1, c.gain ?? (c.kind === 'sfx' ? .8 : c.kind === 'ambience' ? .65 : .4)); x.play().catch(() => {}); }
+      if (on && !a) { const x = ST.audios[c.id] = new Audio(`/api/episodes/${ST.id}/structure/clips/${c.id}/audio`); x.currentTime = t - c.start; x.volume = Math.min(1, c.gain ?? (c.kind === 'sfx' ? .8 : c.kind === 'ambience' ? .65 : .4)); x.muted = !audible(String(c.lane)); x.play().catch(() => {}); }
       else if (!on && a) { a.pause(); delete ST.audios[c.id]; }
     }
     movePlayhead();
     const sc = document.getElementById('tlscroll');
     if (sc && ST.zoom > 1) {
-      const px = 170 + (ST.t - ST.v0) / (ST.v1 - ST.v0) * (sc.scrollWidth - 170);
-      if (px > sc.scrollLeft + sc.clientWidth - 40 || px < sc.scrollLeft + 170) sc.scrollLeft = px - 170 - 60;
+      const px = 216 + (ST.t - ST.v0) / (ST.v1 - ST.v0) * (sc.scrollWidth - 216);
+      if (px > sc.scrollLeft + sc.clientWidth - 40 || px < sc.scrollLeft + 216) sc.scrollLeft = px - 216 - 60;
     }
     loopStructure();
   });

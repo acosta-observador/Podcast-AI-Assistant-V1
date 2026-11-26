@@ -509,8 +509,8 @@ def _recover(d: Path) -> None:
                     p["state"], p["message"] = "erro", "Interrompido pelo reinício do servidor."
         write_json(d / "maestro.json", mo)
     aa = read_json(d / "analysis.json", {})
-    if aa.get("status") == "a sugerir sons":
-        aa.update(status="erro", message="O servidor reiniciou a meio. Carrega em Sugerir sons para tentar outra vez.")
+    if aa.get("status") in ("a sugerir sons", "a resumir cenas"):
+        aa.update(status="erro", message="O servidor reiniciou a meio. Carrega outra vez no botão para tentar de novo.")
         write_json(d / "analysis.json", aa)
     ex = read_json(d / "export.json", {})
     if ex.get("status") == "a preparar":
@@ -917,10 +917,43 @@ def update_analysis(d: Path, fn) -> None:
 analysis_jobs = ThreadPoolExecutor(max_workers=1)
 
 
+def _summarize(d: Path, force: bool) -> None:
+    """Ficha de cada cena feita pelo Claude (uma chamada para o episódio todo). Não apaga fichas editadas pelo utilizador, salvo force."""
+    an = read_json(analysis_path(d))
+    got = analysis_tools.summarize_scenes(an, ANTHROPIC_KEY)
+
+    def apply(a):
+        for sc in a["scenes"]:
+            new = got.get(sc["n"])
+            if not new:
+                continue
+            old = sc.get("brief") or {}
+            if old.get("edited") and not force:
+                continue
+            sc["brief"] = new
+    update_analysis(d, apply)
+
+
+def run_summaries(d: Path, force: bool) -> None:
+    try:
+        update_analysis(d, lambda an: an.update(status="a resumir cenas", message="", done=0, total=1, errors={}))
+        _summarize(d, force)
+        update_analysis(d, lambda an: an.update(status="pronto", done=1))
+    except Exception as e:
+        traceback.print_exc()
+        update_analysis(d, lambda an: an.update(status="erro", message=str(e)))
+
+
 def run_suggest(d: Path, todo: list[int], notes: dict) -> None:
-    """O Claude sugere as linhas de som de cada cena (3 de cada vez)."""
+    """O Claude sugere as linhas de som de cada cena (3 de cada vez). Antes, resume as cenas se ainda não houver resumos."""
     try:
         guide = sounddesign.load_guide(GUIDE_PATH)
+        if any(not sc.get("brief") for sc in read_json(analysis_path(d))["scenes"]):
+            update_analysis(d, lambda an: an.update(status="a resumir cenas", message="", done=0, total=len(todo), errors={}))
+            try:
+                _summarize(d, False)
+            except Exception:
+                traceback.print_exc()                       # sem resumos continua a funcionar, só com menos contexto
         update_analysis(d, lambda an: an.update(status="a sugerir sons", message="", done=0, total=len(todo), errors={}))
 
         def work(n):
@@ -989,6 +1022,38 @@ def clear_analysis_scene(eid: str, body: dict = Body(...)):
     return {"ok": True}
 
 
+@app.post("/api/episodes/{eid}/analysis/summaries")
+def summaries_endpoint(eid: str, body: dict = Body(default={})):
+    """O Claude resume cada cena (lugar, clima, fontes de som, camadas). Corpo: {"force": bool} para refazer também as editadas."""
+    d = ep_dir(eid)
+    if not ANTHROPIC_KEY:
+        raise HTTPException(400, "O servidor não tem a chave da Anthropic configurada (ANTHROPIC_API_KEY).")
+    an = load_analysis(d)
+    if an.get("status") in ("a sugerir sons", "a resumir cenas"):
+        raise HTTPException(409, "O Claude já está a trabalhar neste episódio")
+    update_analysis(d, lambda a: a.update(status="a resumir cenas", message="", done=0, total=1))
+    analysis_jobs.submit(run_summaries, d, bool(body.get("force")))
+    return {"ok": True}
+
+
+@app.put("/api/episodes/{eid}/analysis/brief")
+def put_brief(eid: str, body: dict = Body(...)):
+    """O utilizador corrige o resumo de uma cena: {"scene": n, "summary": "..."}. Fica marcado como editado."""
+    d = ep_dir(eid)
+    n = int(body.get("scene") or 0)
+    text = str(body.get("summary", "")).strip()[:700]
+
+    def apply(an):
+        sc = next((x for x in an["scenes"] if x["n"] == n), None)
+        if not sc:
+            return
+        b = dict(sc.get("brief") or {})
+        b["summary"], b["edited"] = text, True
+        sc["brief"] = b
+    update_analysis(d, apply)
+    return {"ok": True}
+
+
 @app.post("/api/episodes/{eid}/analysis/run")
 def suggest_endpoint(eid: str, body: dict = Body(default={})):
     """Corpo: {"scene": n | "all", "replace": bool, "notes": "..."}. Sugere sons (substitui o texto da cena)."""
@@ -996,8 +1061,8 @@ def suggest_endpoint(eid: str, body: dict = Body(default={})):
     if not ANTHROPIC_KEY:
         raise HTTPException(400, "O servidor não tem a chave da Anthropic configurada (ANTHROPIC_API_KEY).")
     an = load_analysis(d)
-    if an.get("status") == "a sugerir sons":
-        raise HTTPException(409, "O Claude já está a sugerir sons")
+    if an.get("status") in ("a sugerir sons", "a resumir cenas"):
+        raise HTTPException(409, "O Claude já está a trabalhar neste episódio")
     if body.get("scene") == "all":
         todo = [s["n"] for s in an["scenes"] if body.get("replace") or analysis_tools.count_lines(an, s) == 0]
     else:
