@@ -826,7 +826,9 @@ def _carry_over(d: Path, old_items: list[dict], old_an: dict | None) -> dict:
     new_scenes = analysis_tools.local_scenes(new_items)
     mp = _match_items(old_items, new_items)
     old_scenes = analysis_tools.local_scenes(old_items)
-    stats = {"indicacoes": 0, "movidas": 0, "sem_paragrafo": 0}
+    old_texts = {it["text"] for it in old_items}
+    stats = {"indicacoes": 0, "movidas": 0, "sem_paragrafo": 0,
+             "alterados": sum(1 for it in new_items if it["type"] == "narracao" and it["text"] not in old_texts)}
     ip = indic_path(d)
     if ip.exists():
         write_json(d / f"indications.backup-{int(time.time())}.json", read_json(ip))      # cópia de segurança
@@ -866,11 +868,40 @@ def _carry_over(d: Path, old_items: list[dict], old_an: dict | None) -> dict:
     return stats
 
 
-@app.post("/api/episodes/{eid}/script")
-def replace_script(eid: str, script: UploadFile = File(...)):
-    """Troca o guião (versão revista). As indicações da Redação e os sons escritos seguem para os parágrafos equivalentes."""
-    d = ep_dir(eid)
+# ---------- versões do guião: cada guião carregado fica guardado, nunca se perde ----------
+def script_versions(d: Path) -> dict:
+    """Lista das versões (a primeira é criada na hora a partir do guião atual, para episódios antigos)."""
+    with _lock:
+        vp = d / "scripts.json"
+        v = read_json(vp)
+        if v is None:
+            meta = read_json(d / "meta.json") or {}
+            v = {"items": [], "next": 1}
+            cur = meta.get("script_file")
+            if cur and (d / cur).exists():
+                _add_version(d, v, cur, "", None, meta.get("created"))
+            write_json(vp, v)
+        return v
+
+
+def _add_version(d: Path, v: dict, filename: str, by: str, stats: dict | None, when: float | None = None) -> None:
+    n = v["next"]
+    v["next"] = n + 1
+    (d / "scripts").mkdir(exist_ok=True)
+    stored = f"s{n}-{filename}"
+    shutil.copy2(d / filename, d / "scripts" / stored)
+    try:
+        paras = sum(1 for it in script_parser.classify_items(d / filename) if it["type"] == "narracao")
+    except Exception:
+        paras = None
+    v["items"].append({"id": f"s{n}", "file": stored, "name": filename[6:] if filename.startswith("guiao-") else filename,
+                       "uploaded": when or time.time(), "by": by or "", "paragraphs": paras, "stats": stats})
+
+
+def _replace_script(d: Path, script: UploadFile, by: str = "") -> dict:
+    """Troca o guião. As indicações da Redação e os sons escritos seguem para os parágrafos equivalentes; o guião antigo fica nas versões."""
     meta = read_json(d / "meta.json")
+    script_versions(d)                                    # garante que o guião atual já está guardado como versão
     old = meta.get("script_file")
     old_items, old_an, keep = [], None, None
     if old and (d / old).exists():
@@ -892,14 +923,60 @@ def replace_script(eid: str, script: UploadFile = File(...)):
         (d / old).unlink(missing_ok=True)
     write_json(d / "meta.json", meta)
     analysis_path(d).unlink(missing_ok=True)             # as cenas mudam com o guião: refazem-se e recebem de volta o que estava escrito
+    stats = None
     try:
-        meta["carried"] = _carry_over(d, old_items, old_an) if old_items else None
+        stats = _carry_over(d, old_items, old_an) if old_items else None
     except Exception:
         traceback.print_exc()
-        meta["carried"] = None
+    with _lock:
+        v = read_json(d / "scripts.json", {"items": [], "next": 1})
+        _add_version(d, v, meta["script_file"], by, stats)
+        write_json(d / "scripts.json", v)
     if keep:
         keep.unlink(missing_ok=True)
+    meta["carried"] = stats
     return meta
+
+
+@app.post("/api/episodes/{eid}/script")
+def replace_script(request: Request, eid: str, script: UploadFile = File(...)):
+    return _replace_script(ep_dir(eid), script, session_email(request) or "")
+
+
+@app.get("/api/episodes/{eid}/scripts")
+def list_scripts(eid: str):
+    d = ep_dir(eid)
+    v = script_versions(d)
+    cur = (read_json(d / "meta.json") or {}).get("script_file")
+    out = [{**x, "current": False} for x in reversed(v["items"])]
+    if out:
+        out[0]["current"] = True                         # a mais recente é a que está em uso
+    return {"items": out, "file": cur}
+
+
+@app.get("/api/episodes/{eid}/scripts/{sid}/file")
+def script_file(eid: str, sid: str):
+    d = ep_dir(eid)
+    if not re.fullmatch(r"s\d+", sid):
+        raise HTTPException(404)
+    ver = next((x for x in script_versions(d)["items"] if x["id"] == sid), None)
+    if not ver or not (d / "scripts" / ver["file"]).exists():
+        raise HTTPException(404, "Versão não encontrada")
+    return FileResponse(d / "scripts" / ver["file"], media_type="application/octet-stream", filename=ver["name"])
+
+
+@app.post("/api/episodes/{eid}/scripts/{sid}/restore")
+def restore_script(request: Request, eid: str, sid: str):
+    """Volta a uma versão anterior do guião. É uma troca como outra qualquer: as indicações seguem, e a versão atual fica guardada."""
+    d = ep_dir(eid)
+    if not re.fullmatch(r"s\d+", sid):
+        raise HTTPException(404)
+    ver = next((x for x in script_versions(d)["items"] if x["id"] == sid), None)
+    f = d / "scripts" / ver["file"] if ver else None
+    if not ver or not f.exists():
+        raise HTTPException(404, "Versão não encontrada")
+    with open(f, "rb") as fh:
+        return _replace_script(d, UploadFile(file=fh, filename=ver["name"]), session_email(request) or "")
 
 
 @app.post("/api/episodes/{eid}/audio")

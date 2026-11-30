@@ -754,6 +754,9 @@ h1,.page-t{text-wrap:balance}
 .esp-t{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.esp-t b{font-size:16px}.esp-t .sp{flex:1}.esp-n{font-variant-numeric:tabular-nums}
 .esp-a{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 
+.dlg.ver{width:min(560px,100%)}.ver-l{display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow:auto;margin:12px 0}
+.ver-r{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:14px;background:var(--panel)}.ver-r.cur{background:var(--accent-soft)}
+.ver-r small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}.ver-r span{display:flex;gap:6px;flex:none}.ver-r .btn{text-decoration:none}
 .dlg-bg{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:20px;background:rgba(14,34,56,.38);animation:dlgbg .18s ease both}
 .dlg{width:min(420px,100%);padding:26px 26px 22px;border-radius:24px;background:#fff;box-shadow:0 20px 60px rgba(14,34,56,.3);animation:dlgin .22s var(--ease-out) both}
 .dlg h2{margin:0 0 8px;font-size:22px;font-weight:800;letter-spacing:-.03em}.dlg p{margin:0 0 20px;font-size:15px;line-height:1.5;color:var(--muted)}.dlg p b{color:var(--text)}
@@ -962,8 +965,8 @@ async function projectPage() {
     if (!e) return `<label class="card epc epc-empty" data-up="new" data-n="${n}"><span class="epc-n">EP ${n}</span><b>Por começar</b><small>Clica para carregar o guião (PDF, Word ou texto)</small><input type="file" accept="${SCRIPT_EXT}" hidden></label>`;
     const only = !e.audio_file && e.state?.status === 'só guião';
     const links = only
-      ? `<a href="#/analise/${e.id}">Análise</a><a href="#/maestro/${e.id}">Maestro</a><a href="#/indicacoes/${e.id}">Indicações</a>${up('epc-up', 'script', e.id, 'Trocar guião', SCRIPT_EXT)}${up('epc-up', 'audio', e.id, 'Carregar gravação', AUDIO_EXT)}`
-      : `<a href="#/ep/${e.id}">Takes</a><a href="#/analise/${e.id}">Análise</a><a href="#/maestro/${e.id}">Maestro</a><a href="#/estrutura/${e.id}">Estrutura</a><a href="#/indicacoes/${e.id}">Indicações</a>${up('epc-up', 'script', e.id, 'Trocar guião', SCRIPT_EXT)}`;
+      ? `<a href="#/analise/${e.id}">Análise</a><a href="#/maestro/${e.id}">Maestro</a><a href="#/indicacoes/${e.id}">Indicações</a>${up('epc-up', 'script', e.id, 'Trocar guião', SCRIPT_EXT)}<a href="#" data-vers="${e.id}">Versões do guião</a>${up('epc-up', 'audio', e.id, 'Carregar gravação', AUDIO_EXT)}`
+      : `<a href="#/ep/${e.id}">Takes</a><a href="#/analise/${e.id}">Análise</a><a href="#/maestro/${e.id}">Maestro</a><a href="#/estrutura/${e.id}">Estrutura</a><a href="#/indicacoes/${e.id}">Indicações</a>${up('epc-up', 'script', e.id, 'Trocar guião', SCRIPT_EXT)}<a href="#" data-vers="${e.id}">Versões do guião</a>`;
     return `<div class="card epc"><a class="epc-m" href="${only ? '#/analise/' + e.id : '#/ep/' + e.id}"><span class="epc-n">${n ? 'EP ' + n : 'EP'}</span><b>${esc(e.title)}</b>${only ? '<span class="pill">Só guião</span>' : statusPill(e.state)}</a>
       <div class="epc-l">${links}</div></div>`;
   };
@@ -977,12 +980,13 @@ async function projectPage() {
       ${extra.length ? `<p class="section-t" style="margin-top:32px">Outros</p><div class="epg">${extra.map(e => card(null, e)).join('')}</div>` : ''}
     </div>`);
 
+  $app.querySelectorAll('[data-vers]').forEach(a => a.onclick = ev => { ev.preventDefault(); scriptVersions(a.dataset.vers); });
   $app.querySelectorAll('[data-up]').forEach(l => {
     const inp = l.querySelector('input'), idle = l.innerHTML;
     inp.onchange = async () => {
       const f = inp.files[0]; if (!f) return;
       const fd = new FormData(), kind = l.dataset.up;
-      if (kind === 'script' && !(await askConfirm({ title: 'Trocar o guião?', text: 'O guião atual é substituído por <b>' + esc(f.name) + '</b>. As indicações da Redação e os sons escritos seguem para os parágrafos equivalentes do guião novo; se algum parágrafo desaparecer, a indicação fica na cena, marcada.', ok: 'Trocar guião' }))) { inp.value = ''; return; }
+      if (kind === 'script' && !(await askConfirm({ title: 'Trocar o guião?', text: 'O guião atual é substituído por <b>' + esc(f.name) + '</b>. O guião antigo fica guardado em <b>Versões do guião</b>, e as indicações da Redação e os sons escritos seguem para os parágrafos equivalentes; se algum parágrafo desaparecer, a indicação fica na cena, marcada.', ok: 'Trocar guião' }))) { inp.value = ''; return; }
       let path;
       if (kind === 'new') { fd.append('script', f); fd.append('ep', l.dataset.n); fd.append('project', PROJECT.id); path = '/api/episodes/script'; }
       else if (kind === 'script') { fd.append('script', f); path = `/api/episodes/${l.dataset.id}/script`; }
@@ -2208,6 +2212,31 @@ function askConfirm({ title, text, ok = 'Continuar' }) {
     w.querySelector('[data-n]').onclick = () => done(false); w.querySelector('[data-y]').onclick = () => done(true);
     document.addEventListener('keydown', key, true); document.body.appendChild(w); w.querySelector('[data-n]').focus();
   });
+}
+
+/* versões do guião: cada guião carregado fica guardado; voltar a uma versão é uma troca como outra qualquer (as indicações seguem) */
+async function scriptVersions(eid) {
+  let r; try { r = await api(`/api/episodes/${eid}/scripts`); } catch (e) { alert(e.message); return; }
+  const items = r.items || [], w = document.createElement('div'); w.className = 'dlg-bg';
+  const when = t => new Date(t * 1000).toLocaleString('pt-PT', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const row = (x, i) => `<div class="ver-r ${x.current ? 'cur' : ''}"><div><b>Versão ${items.length - i}${x.current ? ' · em uso' : ''}</b>
+      <small>${when(x.uploaded)} · ${esc(x.name)}${x.paragraphs ? ` · ${x.paragraphs} parágrafos` : ''}${x.stats?.alterados ? ` · ${x.stats.alterados} alterados` : ''}${x.by ? ' · ' + esc(x.by) : ''}</small></div>
+      <span><a class="btn" href="/api/episodes/${eid}/scripts/${x.id}/file" aria-label="Descarregar a versão ${items.length - i}">${I.dl}</a>${x.current ? '' : `<button class="btn" data-rv="${x.id}">Voltar a esta</button>`}</span></div>`;
+  w.innerHTML = `<div class="dlg ver" role="dialog" aria-modal="true" aria-labelledby="vert"><h2 id="vert">Versões do guião</h2>
+    <p>Cada guião carregado fica guardado. Voltar a uma versão não apaga nada: a versão atual também fica na lista, e as indicações seguem para os parágrafos equivalentes.</p>
+    <div class="ver-l">${items.length ? items.map(row).join('') : '<p class="note">Ainda não há versões.</p>'}</div>
+    <div class="dlg-a"><button class="btn blue" type="button" data-x>Fechar</button></div></div>`;
+  const done = () => { w.remove(); document.removeEventListener('keydown', key, true); };
+  const key = e => { if (e.key === 'Escape') done(); };
+  w.onclick = e => { if (e.target === w) done(); };
+  w.querySelector('[data-x]').onclick = done;
+  w.querySelectorAll('[data-rv]').forEach(b => b.onclick = async () => {
+    if (!(await askConfirm({ title: 'Voltar a esta versão?', text: 'O guião em uso passa a ser esta versão. O atual fica guardado na lista e as indicações da Redação seguem para os parágrafos equivalentes.', ok: 'Voltar a esta' }))) return;
+    b.disabled = true;
+    try { await api(`/api/episodes/${eid}/scripts/${b.dataset.rv}/restore`, { method: 'POST' }); done(); S.list = null; if (typeof projectPage === 'function' && /^#\/projeto/.test(location.hash)) projectPage(); }
+    catch (e) { alert(e.message); b.disabled = false; }
+  });
+  document.addEventListener('keydown', key, true); document.body.appendChild(w);
 }
 
 /* pequeno menu junto a um botão (fica fora do scroll da timeline) */
