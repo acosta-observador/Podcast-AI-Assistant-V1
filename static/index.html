@@ -726,6 +726,7 @@ h1,.page-t{text-wrap:balance}
 .ind-i .ac{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .ind-i .ac .btn{height:28px;padding:0 12px;font-size:13px}
 .brief-t{display:flex;flex-direction:column;gap:6px;margin-top:10px;font-size:14px;line-height:1.45}.brief-t b{display:block;font-size:12px;letter-spacing:.04em;color:var(--muted);text-transform:uppercase;font-weight:600}
+.orph{margin:4px 0 6px;font-size:12.5px;line-height:1.4;color:var(--warn)}
 .ind-tip{display:flex;gap:10px;align-items:flex-start;margin:0 0 18px;padding:10px 14px;border-radius:14px;background:var(--accent-soft,#e8f0fb);color:var(--text);font-size:14px;line-height:1.45}.ind-tip svg{flex:none;margin-top:2px;color:var(--accent)}
 .ind-f{margin:10px 0 0;display:flex;flex-direction:column;gap:8px}
 .ind-f textarea{width:100%;min-height:72px;border-radius:12px;border:1px solid var(--line);background:#fff;padding:10px 12px;font:inherit;font-size:15px;color:var(--text);resize:vertical}
@@ -981,13 +982,13 @@ async function projectPage() {
     inp.onchange = async () => {
       const f = inp.files[0]; if (!f) return;
       const fd = new FormData(), kind = l.dataset.up;
-      if (kind === 'script' && !(await askConfirm({ title: 'Trocar o guião?', text: 'O guião atual vai ser apagado e substituído por <b>' + esc(f.name) + '</b>. A análise das cenas é refeita; as indicações da Redação mantêm-se.', ok: 'Trocar guião' }))) { inp.value = ''; return; }
+      if (kind === 'script' && !(await askConfirm({ title: 'Trocar o guião?', text: 'O guião atual é substituído por <b>' + esc(f.name) + '</b>. As indicações da Redação e os sons escritos seguem para os parágrafos equivalentes do guião novo; se algum parágrafo desaparecer, a indicação fica na cena, marcada.', ok: 'Trocar guião' }))) { inp.value = ''; return; }
       let path;
       if (kind === 'new') { fd.append('script', f); fd.append('ep', l.dataset.n); fd.append('project', PROJECT.id); path = '/api/episodes/script'; }
       else if (kind === 'script') { fd.append('script', f); path = `/api/episodes/${l.dataset.id}/script`; }
       else { fd.append('audio', f); path = `/api/episodes/${l.dataset.id}/audio`; }
       l.classList.add('busy'); l.firstChild.textContent = 'A carregar…';
-      try { await api(path, { method: 'POST', body: fd }); if (kind === 'audio') { location.hash = '#/ep/' + l.dataset.id; return; } projectPage(); }
+      try { const res = await api(path, { method: 'POST', body: fd }); if (kind === 'script' && res?.carried?.sem_paragrafo) alert(`Guião trocado. ${res.carried.movidas} de ${res.carried.indicacoes} indicações seguiram para o parágrafo certo; ${res.carried.sem_paragrafo} ficaram na cena porque o parágrafo desapareceu (aparecem marcadas nas Indicações).`); if (kind === 'audio') { location.hash = '#/ep/' + l.dataset.id; return; } projectPage(); }
       catch (e) { alert(e.message); l.classList.remove('busy'); l.innerHTML = idle; inp.value = ''; }
     };
   });
@@ -1336,7 +1337,7 @@ function renderIndic() {
   const row = i => {
     const own = dir && i.author === role.name;
     return `<div class="ind-i cat-${catOf(i)} ${i.status === 'feita' ? 'done' : ''}" data-i="${i.id}"><div class="ind-w"><span class="ct cat-${catOf(i)}">${catName(catOf(i))}</span>${dchip(i.author)}${i.status === 'feita' ? '<span class="pill ok">Feita</span>' : ''}</div>
-      ${i.quote ? `<p class="qt">“${esc(i.quote)}”</p>` : ''}${ed(i, 'text') || `<p class="t">${esc(i.text)}</p>`}${ed(i, 'reply') || (i.reply ? `<p class="rp"><b>${esc(i.reply_by || 'Sonoplastia')}:</b> ${esc(i.reply)}</p>` : '')}
+      ${i.orphan ? '<p class="orph">O parágrafo mudou no guião novo. Confirma se a indicação ainda faz sentido.</p>' : ''}${i.quote ? `<p class="qt">“${esc(i.quote)}”</p>` : ''}${ed(i, 'text') || `<p class="t">${esc(i.text)}</p>`}${ed(i, 'reply') || (i.reply ? `<p class="rp"><b>${esc(i.reply_by || 'Sonoplastia')}:</b> ${esc(i.reply)}</p>` : '')}
       <div class="ac">${dir ? (own ? `<button class="btn" data-edit="${i.id}">Editar</button><button class="btn" data-del="${i.id}" aria-label="Apagar">${I.trash}</button>` : '')
         : `<button class="btn ${i.status === 'feita' ? '' : 'blue'}" data-done="${i.id}">${i.status === 'feita' ? 'Reabrir' : I.check + 'Feita'}</button><button class="btn" data-reply="${i.id}">Responder</button>`}</div></div>`;
   };
@@ -1440,6 +1441,7 @@ const fmtMB = mb => mb >= 1024 ? (mb / 1024).toFixed(1).replace('.', ',') + ' GB
 async function adminPage() {
   if (!S.me?.admin) { location.hash = '#/'; return; }
   let d; try { d = await api('/api/admin/users'); } catch (e) { d = null; }
+  let tr; try { tr = await api('/api/admin/trash'); } catch (e) { tr = null; }
   const when = t => t ? new Date(t * 1000).toLocaleString('pt-PT', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'ainda não entrou';
   const row = u => `<div class="card adm-r ${u.blocked ? 'bl' : ''}"><div><b>${esc(u.email)}</b>${u.admin ? '<span class="pill run"><i></i>Admin</span>' : ''}${u.blocked ? '<span class="pill">Bloqueado</span>' : ''}
       <small>Última entrada: ${when(u.last)} · ${u.logins || 0} entradas</small></div>
@@ -1448,9 +1450,20 @@ async function adminPage() {
   <div class="wrap"><h1 class="page-t">Utilizadores</h1>
     <p class="page-s">Quem já entrou com uma conta @${esc(d?.domain || 'observador.pt')}. Uma conta bloqueada perde o acesso de imediato e não consegue voltar a entrar.</p>
     ${d ? `<div class="adm-l">${d.users.map(row).join('') || '<div class="card empty">Ainda ninguém entrou.</div>'}</div>` : '<div class="card empty">Não consegui carregar os utilizadores.</div>'}
+    <p class="section-t" style="margin-top:28px">Episódios apagados</p>
+    <p class="note" style="margin:0 0 10px">Ficam ${tr?.days || 30} dias. Restaurar repõe o guião, as indicações, as notas e os sons escritos; a gravação e os sons gerados não se guardam (a gravação volta a carregar-se no episódio).</p>
+    <div class="adm-l">${tr && tr.items.length ? tr.items.map(t => `<div class="card adm-r"><div><b>${esc(t.title)}</b><small>Apagado a ${new Date(t.deleted * 1000).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${t.indications} indicações${t.notes ? `, ${t.notes} notas` : ''} · restam ${t.days_left} dias</small></div><span style="display:flex;gap:8px"><button class="btn blue" data-restore="${esc(t.name)}">Restaurar</button><button class="btn" data-trashdel="${esc(t.name)}" aria-label="Apagar definitivamente">${I.trash}</button></span></div>`).join('') : '<div class="card empty">Não há episódios apagados.</div>'}</div>
     <p class="section-t" style="margin-top:28px">Serviços</p>
     <div class="card adm-r"><div><b>Claude e ElevenLabs</b><small id="hres">Faz uma chamada mínima a cada modelo do Claude para confirmar que a chave e o saldo estão bons.</small></div><button class="btn" id="hchk">Verificar</button></div>
     <p class="note" style="margin-top:16px">Os administradores definem-se no Render, na variável <b>ADMIN_EMAILS</b> (emails separados por vírgula).</p></div>`;
+  $app.querySelectorAll('[data-restore]').forEach(b => b.onclick = async () => {
+    try { await api('/api/admin/trash/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: b.dataset.restore }) }); S.list = null; adminPage(); }
+    catch (e) { alert(e.message); }
+  });
+  $app.querySelectorAll('[data-trashdel]').forEach(b => b.onclick = async () => {
+    if (!(await askConfirm({ title: 'Apagar de vez?', text: 'Isto remove o episódio da reciclagem e não se desfaz.', ok: 'Apagar de vez' }))) return;
+    try { await api('/api/admin/trash/' + encodeURIComponent(b.dataset.trashdel), { method: 'DELETE' }); adminPage(); } catch (e) { alert(e.message); }
+  });
   const hb = document.getElementById('hchk');
   if (hb) hb.onclick = async () => {
     const out = document.getElementById('hres'); hb.disabled = true; out.textContent = 'A verificar…';
@@ -1484,10 +1497,10 @@ async function espacoPage() {
       <p><b>${fmtMB(d.livre_mb)} livres</b> de ${fmtMB(d.total_mb)}${low ? ' · quase cheio: sem espaço o AAF e os uploads falham' : ''}</p></div>
     <p class="section-t" style="margin-top:24px">Episódios, do maior para o mais pequeno</p>
     <div class="esp-l">${d.episodios.length ? d.episodios.map(row).join('') : '<div class="card empty">Não há episódios no servidor.</div>'}</div>
-    <p class="note" style="margin-top:16px"><b>Apagar áudios gerados</b> remove os sons, as músicas, as exportações e a montagem. Os takes, o guião e as notas ficam, e os sons e músicas podem ser gerados outra vez (gasta créditos da ElevenLabs).<br><b>Apagar episódio</b> remove tudo, incluindo as notas da Redação, e não se desfaz.</p></div>`);
+    <p class="note" style="margin-top:16px"><b>Apagar áudios gerados</b> remove os sons, as músicas, as exportações e a montagem. Os takes, o guião e as notas ficam, e os sons e músicas podem ser gerados outra vez (gasta créditos da ElevenLabs).<br><b>Apagar episódio</b> remove a gravação e os sons. O guião, as indicações e as notas da Redação ficam 30 dias na reciclagem (Administração) e podem ser restaurados.</p></div>`);
   const done = () => { S.list = null; espacoPage(); };
   $app.querySelectorAll('[data-purge]').forEach(b => holdDelete(b, () => api(`/api/episodes/${b.dataset.purge}/purge-generated`, { method: 'POST' }).then(done).catch(e => alert(e.message)), 'Apagar os áudios gerados deste episódio?'));
-  $app.querySelectorAll('[data-delep]').forEach(b => holdDelete(b, () => api(b.dataset.kind === 'review' ? `/api/review/episodes/${b.dataset.delep}` : `/api/episodes/${b.dataset.delep}`, { method: 'DELETE' }).then(done).catch(e => alert('Não foi possível apagar: ' + e.message)), 'Apagar este episódio e tudo o que tem? Não se desfaz.'));
+  $app.querySelectorAll('[data-delep]').forEach(b => holdDelete(b, () => api(b.dataset.kind === 'review' ? `/api/review/episodes/${b.dataset.delep}` : `/api/episodes/${b.dataset.delep}`, { method: 'DELETE' }).then(done).catch(e => alert('Não foi possível apagar: ' + e.message)), 'Apagar este episódio? A gravação e os sons apagam-se. O guião, as indicações e as notas ficam 30 dias na reciclagem e o administrador pode restaurá-los.'));
 }
 
 /* Apagar = manter premido (padrão "hold to delete"): enche devagar, larga depressa; teclado continua a pedir confirmação */
@@ -2382,7 +2395,7 @@ async function home() {
     </div>
   </div>`);
 
-  document.querySelectorAll('[data-delep]').forEach(b => holdDelete(b, () => deleteEpisode(b.dataset.delep), 'Eliminar este episódio? A gravação, o guião e todo o trabalho feito serão apagados e não é possível desfazer.'));
+  document.querySelectorAll('[data-delep]').forEach(b => holdDelete(b, () => deleteEpisode(b.dataset.delep), 'Eliminar este episódio? A gravação e os sons apagam-se. O guião, as indicações e as notas ficam 30 dias na reciclagem e o administrador pode restaurá-los.'));
   const form = document.getElementById('newForm');
   for (const [id, name] of [['dropAudio','audio'],['dropScript','script']]) {
     const box = document.getElementById(id), input = form.elements[name];

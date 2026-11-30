@@ -248,6 +248,60 @@ def admin_health(request: Request):
     return out
 
 
+@app.get("/api/admin/trash")
+def admin_trash(request: Request):
+    _need_admin(request)
+    purge_trash()
+    out = []
+    for t in (TRASH.iterdir() if TRASH.exists() else []):
+        if not t.is_dir() or "__" not in t.name:
+            continue
+        eid, _, ts = t.name.rpartition("__")
+        meta = read_json(t / "meta.json", {}) or {}
+        ind = read_json(t / "indications.json", {"items": []}) or {"items": []}
+        rv = read_json(t / "review.json", {}) or {}
+        notes = len(rv.get("notes", [])) if isinstance(rv, dict) else 0
+        out.append({"name": t.name, "title": meta.get("title", eid), "deleted": int(ts) if ts.isdigit() else 0,
+                    "indications": len(ind.get("items", [])), "notes": notes, "days_left": max(0, TRASH_DAYS - int((time.time() - t.stat().st_mtime) / 86400))})
+    out.sort(key=lambda r: -r["deleted"])
+    return {"items": out, "days": TRASH_DAYS}
+
+
+@app.post("/api/admin/trash/restore")
+def admin_trash_restore(request: Request, body: dict = Body(...)):
+    """Repõe um episódio apagado: guião, indicações, notas e sons escritos voltam; o áudio (gravação, sons gerados) não se guarda."""
+    _need_admin(request)
+    name = str(body.get("name", ""))
+    if not re.fullmatch(r"[a-z0-9-]+__\d+", name):
+        raise HTTPException(400, "Nome inválido")
+    t = TRASH / name
+    eid = name.rpartition("__")[0]
+    if not t.is_dir():
+        raise HTTPException(404, "Já não está na reciclagem")
+    if (DATA / eid).exists():
+        raise HTTPException(409, "Já existe um episódio com este nome")
+    shutil.move(str(t), str(DATA / eid))
+    d = DATA / eid
+    meta = read_json(d / "meta.json", {}) or {}
+    if meta.get("kind") != "review":
+        if meta.get("audio_file") and not (d / meta["audio_file"]).exists():
+            meta.pop("audio_file", None)                   # a gravação não se guarda: volta a ser um episódio só com guião
+            write_json(d / "meta.json", meta)
+            for f in ("result.json", "state.json", "selections.json"):
+                (d / f).unlink(missing_ok=True)
+            set_state(d, status="só guião", message="")
+    return {"ok": True, "id": eid}
+
+
+@app.delete("/api/admin/trash/{name}")
+def admin_trash_delete(request: Request, name: str):
+    _need_admin(request)
+    if not re.fullmatch(r"[a-z0-9-]+__\d+", name):
+        raise HTTPException(400, "Nome inválido")
+    shutil.rmtree(TRASH / name, ignore_errors=True)
+    return {"ok": True}
+
+
 @app.post("/api/admin/users/block")
 def admin_block(request: Request, body: dict = Body(...)):
     _need_admin(request)
@@ -262,6 +316,38 @@ def admin_block(request: Request, body: dict = Body(...)):
         u["blocked"] = bool(body.get("blocked", True))
         _save_users(users)
     return {"ok": True}
+
+
+# ---------- reciclagem: apagar um episódio guarda 30 dias o que é pequeno (indicações, notas, guião, sons escritos) ----------
+TRASH = DATA.parent / "trash"
+TRASH_DAYS = 30
+TRASH_KEEP = {".json", ".pdf", ".docx", ".txt", ".md", ".doc", ".rtf", ".odt"}     # o áudio (pesado) não se guarda
+
+
+def purge_trash() -> None:
+    if not TRASH.exists():
+        return
+    for t in TRASH.iterdir():
+        try:
+            if time.time() - t.stat().st_mtime > TRASH_DAYS * 86400:
+                shutil.rmtree(t, ignore_errors=True)
+        except OSError:
+            pass
+
+
+def move_to_trash(d: Path) -> None:
+    TRASH.mkdir(parents=True, exist_ok=True)
+    dst = TRASH / f"{d.name}__{int(time.time())}"
+    shutil.move(str(d), str(dst))
+    for f in list(dst.rglob("*")):
+        if f.is_file() and f.suffix.lower() not in TRASH_KEEP:
+            f.unlink(missing_ok=True)
+    for sub in sorted((x for x in dst.rglob("*") if x.is_dir()), reverse=True):
+        try:
+            sub.rmdir()                                     # só pastas vazias
+        except OSError:
+            pass
+    purge_trash()
 
 
 # ---------- helpers de armazenamento (uma pasta por episódio) ----------
@@ -704,16 +790,115 @@ def create_script_episode(ep: int = Form(0), title: str = Form(""), project: str
     return meta
 
 
+def _match_items(old_items: list[dict], new_items: list[dict]) -> dict[int, int]:
+    """Cada parágrafo do guião antigo → o parágrafo equivalente no novo (mesmo texto, ou o mais parecido). Os que sumiram ficam de fora."""
+    from rapidfuzz import fuzz, process
+    new_by = {it["id"]: it for it in new_items}
+    pool = [it for it in new_items if it["type"] in analysis_tools.VISIBLE]
+    texts = [it["text"] for it in pool]
+    out: dict[int, int] = {}
+    used: set[int] = set()
+    for o in old_items:
+        n = new_by.get(o["id"])
+        if n and n["text"] == o["text"]:
+            out[o["id"]] = n["id"]
+            used.add(n["id"])
+    for o in old_items:
+        if o["id"] in out or o["type"] not in analysis_tools.VISIBLE:
+            continue
+        r = process.extractOne(o["text"], texts, scorer=fuzz.ratio, score_cutoff=62)
+        if r:
+            out[o["id"]] = pool[r[2]]["id"]
+    return out
+
+
+def _scene_of(scenes: list[dict], iid: int, fallback: int = 1) -> int:
+    for sc in scenes:
+        if sc["from"] <= iid <= sc["to"]:
+            return sc["n"]
+    return fallback
+
+
+def _carry_over(d: Path, old_items: list[dict], old_an: dict | None) -> dict:
+    """Depois de trocar o guião: indicações da Redação e sons escritos seguem para os parágrafos novos. Nada se apaga."""
+    meta = read_json(d / "meta.json")
+    new_items = analysis_tools.read_items(d / meta["script_file"])
+    new_scenes = analysis_tools.local_scenes(new_items)
+    mp = _match_items(old_items, new_items)
+    old_scenes = analysis_tools.local_scenes(old_items)
+    stats = {"indicacoes": 0, "movidas": 0, "sem_paragrafo": 0}
+    ip = indic_path(d)
+    if ip.exists():
+        write_json(d / f"indications.backup-{int(time.time())}.json", read_json(ip))      # cópia de segurança
+    def fix(ind):
+        for i in ind["items"]:
+            stats["indicacoes"] += 1
+            iid = i.get("item")
+            sc_old = i.get("scene") or 1
+            if iid is None:
+                i["scene"] = min(sc_old, max(1, len(new_scenes)))
+                continue
+            new_id = mp.get(iid)
+            if new_id:
+                i["item"], i["scene"] = new_id, _scene_of(new_scenes, new_id, min(sc_old, max(1, len(new_scenes))))
+                i.pop("orphan", None)
+                stats["movidas"] += 1
+            else:                                          # o parágrafo desapareceu: a indicação fica na cena, marcada
+                i["item"], i["orphan"] = None, True
+                i["scene"] = min(_scene_of(old_scenes, iid, sc_old), max(1, len(new_scenes)))
+                stats["sem_paragrafo"] += 1
+    if ip.exists():
+        update_indic(d, fix)
+    if old_an:                                             # sons escritos, notas e resumos de cada cena
+        lines = {}
+        for k, txt in (old_an.get("lines") or {}).items():
+            nid = mp.get(int(k))
+            if nid:
+                lines[str(nid)] = (lines.get(str(nid), "") + "\n" + txt).strip() if str(nid) in lines else txt
+        briefs = {sc["n"]: sc.get("brief") for sc in old_an.get("scenes", []) if sc.get("brief")}
+        def put(an):
+            an["lines"] = {**(an.get("lines") or {}), **lines}
+            an["notes"] = old_an.get("notes") or {}
+            for sc in an["scenes"]:
+                if briefs.get(sc["n"]):
+                    sc["brief"] = briefs[sc["n"]]
+        update_analysis(d, put)
+    return stats
+
+
 @app.post("/api/episodes/{eid}/script")
 def replace_script(eid: str, script: UploadFile = File(...)):
+    """Troca o guião (versão revista). As indicações da Redação e os sons escritos seguem para os parágrafos equivalentes."""
     d = ep_dir(eid)
     meta = read_json(d / "meta.json")
     old = meta.get("script_file")
-    meta["script_file"] = _save_script(d, script)
+    old_items, old_an, keep = [], None, None
+    if old and (d / old).exists():
+        keep = d / (".anterior-" + old)
+        shutil.copy2(d / old, keep)                        # se o novo ficheiro tiver o mesmo nome ou não se ler, o antigo não se perde
+        try:
+            old_items = analysis_tools.read_items(keep)
+        except Exception:
+            traceback.print_exc()
+        old_an = read_json(analysis_path(d))
+    try:
+        meta["script_file"] = _save_script(d, script)
+    except HTTPException:
+        if keep:
+            shutil.copy2(keep, d / old)
+            keep.unlink(missing_ok=True)
+        raise
     if old and old != meta["script_file"]:
         (d / old).unlink(missing_ok=True)
     write_json(d / "meta.json", meta)
-    analysis_path(d).unlink(missing_ok=True)             # as cenas e os sons mudam com o guião
+    analysis_path(d).unlink(missing_ok=True)             # as cenas mudam com o guião: refazem-se e recebem de volta o que estava escrito
+    try:
+        meta["carried"] = _carry_over(d, old_items, old_an) if old_items else None
+    except Exception:
+        traceback.print_exc()
+        meta["carried"] = None
+    if keep:
+        keep.unlink(missing_ok=True)
     return meta
 
 
@@ -2052,7 +2237,7 @@ def delete_review_episode(eid: str):
     d = ep_dir(eid)
     if read_json(d / "meta.json", {}).get("kind") != "review":
         raise HTTPException(400, "Só se apagam aqui os episódios carregados para a Redação")
-    shutil.rmtree(d)
+    move_to_trash(d)
     return {"ok": True}
 
 
@@ -2379,7 +2564,7 @@ def export_structure(eid: str):
 
 @app.delete("/api/episodes/{eid}")
 def delete_episode(eid: str):
-    shutil.rmtree(ep_dir(eid))
+    move_to_trash(ep_dir(eid))
     return {"ok": True}
 
 
