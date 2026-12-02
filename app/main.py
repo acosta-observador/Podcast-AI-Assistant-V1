@@ -388,7 +388,7 @@ def read_json(p: Path, default=None):
 
 
 def write_json(p: Path, obj) -> None:
-    tmp = p.with_suffix(".tmp")
+    tmp = p.with_name(f"{p.name}.{secrets.token_hex(4)}.tmp")       # nome único: duas escritas ao mesmo tempo não se pisam
     tmp.write_text(json.dumps(obj, ensure_ascii=False))
     tmp.replace(p)
 
@@ -538,8 +538,9 @@ def run_structure(d: Path, scene: int) -> None:
             list(pool.map(work, todo))
         update_struct(d, lambda st: st.update(status="pronto"))
     except Exception as e:
+        err = str(e)
         traceback.print_exc()
-        update_struct(d, lambda st: st.update(status="erro", message=str(e)))
+        update_struct(d, lambda st: st.update(status="erro", message=err))
 
 
 def run_structure_all(d: Path, scenes: list[int]) -> None:
@@ -1225,8 +1226,9 @@ def run_summaries(d: Path, force: bool) -> None:
         _summarize(d, force)
         update_analysis(d, lambda an: an.update(status="pronto", done=1))
     except Exception as e:
+        err = str(e)
         traceback.print_exc()
-        update_analysis(d, lambda an: an.update(status="erro", message=str(e)))
+        update_analysis(d, lambda an: an.update(status="erro", message=err))
 
 
 def run_suggest(d: Path, todo: list[int], notes: dict) -> None:
@@ -1266,8 +1268,9 @@ def run_suggest(d: Path, todo: list[int], notes: dict) -> None:
             list(pool.map(work, todo))
         update_analysis(d, lambda an: an.update(status="pronto"))
     except Exception as e:
+        err = str(e)
         traceback.print_exc()
-        update_analysis(d, lambda an: an.update(status="erro", message=str(e)))
+        update_analysis(d, lambda an: an.update(status="erro", message=err))
 
 
 @app.get("/api/episodes/{eid}/analysis")
@@ -1426,8 +1429,9 @@ def run_maestro_plan(d: Path, todo: list[int], notes: dict) -> None:
             list(pool.map(work, todo))
         update_maestro(d, lambda mm: mm.update(status="pronto"))
     except Exception as e:
+        err = str(e)
         traceback.print_exc()
-        update_maestro(d, lambda mm: mm.update(status="erro", message=str(e)))
+        update_maestro(d, lambda mm: mm.update(status="erro", message=err))
 
 
 def run_maestro_generate(d: Path, ids: list[str]) -> None:
@@ -1462,8 +1466,9 @@ def run_maestro_generate(d: Path, ids: list[str]) -> None:
         _try_sync(d, scenes)                       # as músicas geradas entram sozinhas na timeline da Estrutura Plus
         update_maestro(d, lambda mm: mm.update(status="pronto"))
     except Exception as e:
+        err = str(e)
         traceback.print_exc()
-        update_maestro(d, lambda mm: mm.update(status="erro", message=str(e)))
+        update_maestro(d, lambda mm: mm.update(status="erro", message=err))
 
 
 @app.get("/api/episodes/{eid}/maestro")
@@ -2237,8 +2242,9 @@ def run_review_convert(d: Path, vid: str, src: Path) -> None:
             marks = []
         update_review(d, lambda rv: (_version(rv, vid) or {}).update(state="pronto", file=dst.name, duration=round(dur, 1), message="", peaks=peaks, scenes=marks))
     except Exception as e:
+        err = str(e)
         traceback.print_exc()
-        update_review(d, lambda rv: (_version(rv, vid) or {}).update(state="erro", message=str(e)))
+        update_review(d, lambda rv: (_version(rv, vid) or {}).update(state="erro", message=err))
 
 
 def run_review_mix(d: Path, vid: str) -> None:
@@ -2271,8 +2277,9 @@ def run_review_mix(d: Path, vid: str) -> None:
         marks = _clean_scenes([{"n": sc["n"], "title": sc["title"], "start": sc["start"]} for sc in tl["scenes"]], dur)
         update_review(d, lambda rv: (_version(rv, vid) or {}).update(state="pronto", file=dst.name, duration=round(dur, 1), message="", peaks=peaks, scenes=marks))
     except Exception as e:
+        err = str(e)
         traceback.print_exc()
-        update_review(d, lambda rv: (_version(rv, vid) or {}).update(state="erro", message=str(e)))
+        update_review(d, lambda rv: (_version(rv, vid) or {}).update(state="erro", message=err))
 
 
 def _clean_scenes(raw, dur: float) -> list[dict]:
