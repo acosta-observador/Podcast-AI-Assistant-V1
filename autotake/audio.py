@@ -81,13 +81,83 @@ def quietest_point(env: np.ndarray, t_from: float, t_to: float, prefer: float) -
     return float((a + int(np.argmin(cost))) * FRAME)
 
 
+_THR_CACHE: dict = {}
+
+
+def _speech_threshold(env: np.ndarray) -> float:
+    """Limiar (dB) acima do qual há voz: ruído de fundo típico da gravação + 10 dB."""
+    k = (id(env), len(env))
+    if k not in _THR_CACHE:
+        _THR_CACHE.clear()
+        _THR_CACHE[k] = float(np.percentile(env, 10)) + 10.0 if len(env) else -60.0
+    return _THR_CACHE[k]
+
+
+MIN_SILENCE = 0.30      # só se corta dentro de um silêncio com pelo menos isto (a pausa mais curta entre palavras é menor)
+MAX_EXTEND = 2.5        # quanto se procura para lá do que o Scribe diz (os tempos do Scribe podem cortar a última sílaba)
+EDGE_ROOM = 0.35        # folga de silêncio que se deixa colada à voz
+
+
+def _silence_after(env, t0: float, t_max: float):
+    """Primeiro silêncio (>= MIN_SILENCE) a partir de t0 → (início, fim) em segundos; None se não houver até t_max."""
+    thr, n = _speech_threshold(env), len(env)
+    need = int(round(MIN_SILENCE / FRAME))
+    i, hi = max(0, int(t0 / FRAME)), min(n, int(t_max / FRAME))
+    run0 = None
+    while i < hi:
+        if env[i] < thr:
+            if run0 is None:
+                run0 = i
+        else:
+            if run0 is not None and i - run0 >= need:
+                return run0 * FRAME, i * FRAME
+            run0 = None
+        i += 1
+    if run0 is not None and (hi - run0 >= need or hi >= n):
+        return run0 * FRAME, hi * FRAME
+    return None
+
+
+def _silence_before(env, t0: float, t_min: float):
+    """Último silêncio (>= MIN_SILENCE) antes de t0 → (início, fim); None se não houver até t_min."""
+    thr, n = _speech_threshold(env), len(env)
+    need = int(round(MIN_SILENCE / FRAME))
+    i, lo = min(n, int(t0 / FRAME)) - 1, max(0, int(t_min / FRAME))
+    run1 = None
+    while i >= lo:
+        if env[i] < thr:
+            if run1 is None:
+                run1 = i
+        else:
+            if run1 is not None and run1 - i >= need:
+                return (i + 1) * FRAME, (run1 + 1) * FRAME
+            run1 = None
+        i -= 1
+    if run1 is not None and (run1 - lo + 1 >= need or lo == 0):
+        return lo * FRAME, (run1 + 1) * FRAME
+    return None
+
+
 def refine_cut(env, words, i0, i1, pre=0.35, post=0.45) -> tuple[float, float]:
+    """Corte de um take: nunca no meio de voz. Os tempos do Scribe servem só de ponto de partida:
+    a partir daí procura-se, pela energia real do áudio, o silêncio mais próximo (>= 0.3 s) e corta-se lá dentro,
+    deixando folga junto à voz, para não comer o início/fim de palavras (ex.: 'Elizabete', 'mil euros')."""
     s, e = words[i0]["s"], words[i1]["e"]
-    prev_end = words[i0 - 1]["e"] if i0 > 0 else 0.0
-    next_start = words[i1 + 1]["s"] if i1 + 1 < len(words) else e + post
-    start = quietest_point(env, max(prev_end, s - pre), s - 0.02, s - 0.08)
-    end = quietest_point(env, e + 0.02, min(next_start, e + post), e + 0.12)
-    return round(start, 3), round(end, 3)
+    # fim: o silêncio a seguir à última palavra (começa a procurar um pouco antes do fim dito pelo Scribe, que às vezes é curto)
+    sil = _silence_after(env, e - 0.10, e + MAX_EXTEND)
+    if sil:
+        end = sil[0] + min(EDGE_ROOM, (sil[1] - sil[0]) / 2)
+    else:
+        end = quietest_point(env, e + 0.02, e + 1.0, e + 0.30)
+    end = max(end, e + 0.05)
+    # início: o silêncio antes da primeira palavra
+    sil = _silence_before(env, s + 0.10, max(0.0, s - MAX_EXTEND))
+    if sil:
+        start = sil[1] - min(EDGE_ROOM, (sil[1] - sil[0]) / 2)
+    else:
+        start = quietest_point(env, max(0.0, s - 1.0), s - 0.02, s - 0.20)
+    start = min(start, s - 0.05)
+    return round(max(0.0, start), 3), round(end, 3)
 
 
 def render(src: Path, cuts: list[dict], dst: Path, fade: float = 0.012, lead: float = 0.0) -> None:
