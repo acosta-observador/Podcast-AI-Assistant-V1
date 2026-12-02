@@ -2582,7 +2582,7 @@ def _aaf_tracks(d: Path, scene: int | None, narration_only: bool = False) -> tup
             continue
         seen[s["block"]] = seen.get(s["block"], 0) + 1
         narr.append({"name": f"Bloco {s['block']}" + (f" · parte {seen[s['block']]}" if seen[s["block"]] > 1 else ""), "src": raw,
-                     "start": s["src"], "dur": s["end"] - s["start"], "pos": s["start"] - t0, "gain": 1.0})
+                     "start": s["src"], "dur": s["end"] - s["start"], "pos": s["start"] - t0, "gain": 1.0, "handle": aaf_export.HANDLE})
     tracks = [{"name": "Narração", "clips": narr}]
     if narration_only:
         if not narr:

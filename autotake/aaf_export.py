@@ -51,6 +51,21 @@ def pcm_wav(src: Path, dst: Path | None, start: float = 0.0, dur: float | None =
     return len(p.stdout) // ((3 if bits == 24 else 2) * ch)
 
 
+HANDLE = 5.0     # segundos de áudio extra de cada lado dos clips da narração, para o sonoplasta poder expandir a waveform
+
+
+def _span(c: dict, max_lead: float | None = None):
+    """(início no ficheiro de origem, duração a extrair, folga inicial) de um clip, já com as 'handles' (c['handle'], em s)."""
+    h, st, dur = float(c.get("handle") or 0.0), float(c.get("start", 0.0)), c.get("dur")
+    if not h or not dur:
+        return st, dur, 0.0
+    ss = max(0.0, st - h)
+    if max_lead is not None:
+        ss = max(ss, st - max(0.0, max_lead))
+    lead = st - ss
+    return ss, lead + dur + h, lead
+
+
 def _swap(data: bytes, width: int) -> bytes:
     b = bytearray(data)
     if width == 2:
@@ -121,7 +136,10 @@ def build_aaf(dst: Path, name: str, tracks: list[dict], progress=lambda done, to
             seq, pos = slot.segment, 0
             for c in t["clips"]:
                 wav = Path(tmp) / "clip.wav"
-                n = pcm_wav(Path(c["src"]), wav, c.get("start", 0.0), c.get("dur"), c.get("gain", 1.0), bits=bits)
+                ss, dd, lead = _span(c)
+                n_all = pcm_wav(Path(c["src"]), wav, ss, dd, c.get("gain", 1.0), bits=bits)
+                lead_n = int(round(lead * SR))
+                n = min(int(round(c["dur"] * SR)), n_all - lead_n) if lead and c.get("dur") else n_all
                 start = int(round(c["pos"] * SR))
                 if start > pos:
                     seq.components.append(f.create.Filler("sound", start - pos))
@@ -129,7 +147,7 @@ def build_aaf(dst: Path, name: str, tracks: list[dict], progress=lambda done, to
                 mob = f.create.MasterMob(c["name"])
                 f.content.mobs.append(mob)
                 src_slot = import_pcm(f, mob, wav, big_endian)
-                seq.components.append(mob.create_source_clip(src_slot.slot_id, start=0, length=n))
+                seq.components.append(mob.create_source_clip(src_slot.slot_id, start=lead_n, length=n))
                 pos += n
                 wav.unlink(missing_ok=True)
                 done += 1
@@ -168,10 +186,11 @@ def build_bwf_zip(dst: Path, name: str, tracks: list[dict], progress=lambda done
         for ti, t in enumerate(laid, 1):
             folder = f"{ti:02d} {safe(t['name'])}"
             for ci, c in enumerate(t["clips"], 1):
-                pcm, ch = pcm_wav(Path(c["src"]), None, c.get("start", 0.0), c.get("dur"), c.get("gain", 1.0), bits=bits)
+                ss, dd, lead = _span(c, max_lead=c["pos"])
+                pcm, ch = pcm_wav(Path(c["src"]), None, ss, dd, c.get("gain", 1.0), bits=bits)
                 with tempfile.TemporaryDirectory() as tmp:
                     f = Path(tmp) / "c.wav"
-                    write_bwf(f, pcm, ch, bits, int(round(c["pos"] * SR)), c["name"])
+                    write_bwf(f, pcm, ch, bits, int(round((c["pos"] - lead) * SR)), c["name"])
                     z.write(f, f"{folder}/{ci:03d} {safe(c['name'])}.wav")
                 done += 1
                 progress(done, total)
@@ -200,10 +219,13 @@ def build_aaf_linked(dst_zip: Path, name: str, tracks: list[dict], progress=lamb
                 for ci, c in enumerate(t["clips"], 1):
                     fname = f"{ti:02d}-{ci:03d} {safe(c['name'])}.wav"
                     wav = media / fname
-                    n = pcm_wav(Path(c["src"]), wav, c.get("start", 0.0), c.get("dur"), c.get("gain", 1.0), bits=bits, mono=True)
+                    ss, dd, lead = _span(c)
+                    n_all = pcm_wav(Path(c["src"]), wav, ss, dd, c.get("gain", 1.0), bits=bits, mono=True)
+                    lead_n = int(round(lead * SR))
+                    n = min(int(round(c["dur"] * SR)), n_all - lead_n) if lead and c.get("dur") else n_all
                     meta = {"format": {"filename": str(wav), "format_name": "wav", "format_long_name": "WAV / WAVE (Waveform Audio)"},
                             "streams": [{"codec_type": "audio", "codec_name": f"pcm_s{bits}le", "sample_rate": str(SR), "channels": 1,
-                                         "duration_ts": n}]}
+                                         "duration_ts": n_all}]}
                     master, src_mob, _tape = f.content.link_external_wav(meta)
                     master.name = c["name"]
                     try:                                      # o caminho fica relativo à pasta 'Audio Files'
@@ -214,7 +236,7 @@ def build_aaf_linked(dst_zip: Path, name: str, tracks: list[dict], progress=lamb
                     if start > pos:
                         seq.components.append(f.create.Filler("sound", start - pos))
                         pos = start
-                    seq.components.append(master.create_source_clip(slot_id=master.slots[0].slot_id, start=0, length=n))
+                    seq.components.append(master.create_source_clip(slot_id=master.slots[0].slot_id, start=lead_n, length=n))
                     pos += n
                     done += 1
                     progress(done, total)
@@ -224,7 +246,8 @@ def build_aaf_linked(dst_zip: Path, name: str, tracks: list[dict], progress=lamb
                   "3. Se o Pro Tools disser que há ficheiros em falta, escolhe 'Manually Find & Relink', aponta para a pasta\n"
                   "   'Audio Files' e carrega em Find/Relink para todos. Depois confirma a importação.\n"
                   "4. Sessão a 48 kHz. Cada faixa do AAF é uma faixa mono; os clips ficam separados e nos sítios certos.\n\n"
-                  "Todo o áudio é WAV mono de %d bits a 48 kHz.\n" % bits)
+                  "Todo o áudio é WAV mono de %d bits a 48 kHz.\n"
+                  "Os clips da narração trazem 5 segundos de áudio extra de cada lado (handles): arrasta a ponta do clip para a expandir e recuperar o que faltar.\n" % bits)
         with zipfile.ZipFile(dst_zip, "w", zipfile.ZIP_STORED) as z:
             z.writestr("LEIA-ME.txt", readme)
             z.write(aaf_path, aaf_path.name)
