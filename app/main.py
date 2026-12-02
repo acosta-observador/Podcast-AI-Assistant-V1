@@ -1944,11 +1944,11 @@ def _structure_timeline(d: Path) -> dict:
     return sounddesign.timeline(result, read_json(d / "selections.json", {}), scenes_of(d, result))
 
 
-@app.get("/api/episodes/{eid}/export/track/{lane}")
-def export_track(eid: str, lane: str, scene: int | None = None):
-    """Uma faixa como WAV alinhado ao tempo: Efeitos 1 a 5, Ambiente, 'music' (toda a música: camas e stems), ou '7' (só os stems).
-    Com ?scene=n, só essa cena; sem isso, o episódio todo."""
-    d = ep_dir(eid)
+_TRK_JOBS: dict[str, dict] = {}
+_TRK_POOL = ThreadPoolExecutor(max_workers=2)
+
+
+def _track_spec(d: Path, lane: str, scene: int | None):
     if lane == "music":
         lanes, label = (sounddesign.MUSIC_LANE, sounddesign.MUSIC_LANE2), "Música"
     else:
@@ -1962,9 +1962,54 @@ def export_track(eid: str, lane: str, scene: int | None = None):
     items, total = _track_items(d, lanes, _structure_timeline(d), scene)
     if not items:
         raise HTTPException(400, "Esta faixa não tem sons")
+    name = f"{slug(read_json(d / 'meta.json')['title'])}-{slug(label)}{f'-cena-{scene}' if scene else ''}.wav"
+    return items, total, name
+
+
+def _track_job(jid: str, items, total, name):
+    job = _TRK_JOBS[jid]
+    try:
+        tmp = Path(tempfile.mkdtemp()) / "faixa.wav"
+        audio_tools.mix_track(items, total, tmp)
+        job.update(status="pronto", path=str(tmp), name=name)
+    except Exception as e:
+        traceback.print_exc()
+        job.update(status="erro", error=str(e)[:300])
+
+
+@app.post("/api/episodes/{eid}/export/track/{lane}/prepare")
+def export_track_prepare(eid: str, lane: str, scene: int | None = None):
+    """Começa a montar a faixa em segundo plano (faixas longas demoram); devolve um id para ir vendo o estado."""
+    items, total, name = _track_spec(ep_dir(eid), lane, scene)
+    for k in [k for k, j in _TRK_JOBS.items() if time.time() - j["t"] > 3600]:        # limpa o que ficou por descarregar
+        j = _TRK_JOBS.pop(k)
+        if j.get("path"):
+            shutil.rmtree(Path(j["path"]).parent, ignore_errors=True)
+    jid = secrets.token_urlsafe(8)
+    _TRK_JOBS[jid] = {"status": "a montar", "t": time.time()}
+    _TRK_POOL.submit(_track_job, jid, items, total, name)
+    return {"job": jid}
+
+
+@app.get("/api/export/track-job/{jid}")
+def export_track_job(jid: str, download: int = 0):
+    j = _TRK_JOBS.get(jid)
+    if not j:
+        raise HTTPException(404, "Pedido expirado, tenta outra vez")
+    if not download:
+        return {"status": j["status"], "error": j.get("error")}
+    if j["status"] != "pronto" or not Path(j["path"]).exists():
+        raise HTTPException(409, "A faixa ainda não está pronta")
+    return FileResponse(j["path"], media_type="audio/wav", filename=j["name"])
+
+
+@app.get("/api/episodes/{eid}/export/track/{lane}")
+def export_track(eid: str, lane: str, scene: int | None = None):
+    """Uma faixa como WAV alinhado ao tempo: Efeitos 1 a 5, Ambiente, 'music' (toda a música: camas e stems), ou '7' (só os stems).
+    Com ?scene=n, só essa cena; sem isso, o episódio todo."""
+    items, total, name = _track_spec(ep_dir(eid), lane, scene)
     tmp = Path(tempfile.mkdtemp()) / "faixa.wav"
     audio_tools.mix_track(items, total, tmp)
-    name = f"{slug(read_json(d / 'meta.json')['title'])}-{slug(label)}{f'-cena-{scene}' if scene else ''}.wav"
     return FileResponse(tmp, media_type="audio/wav", filename=name,
                         background=BackgroundTask(shutil.rmtree, tmp.parent, ignore_errors=True))
 

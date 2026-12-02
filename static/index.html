@@ -2099,7 +2099,26 @@ function renderStructure() {
   $app.querySelectorAll('[data-mute]').forEach(b => b.onclick = () => { const k = b.dataset.mute; ST.mute[k] = !ST.mute[k]; applyMS(); });
   $app.querySelectorAll('[data-solo]').forEach(b => b.onclick = () => { const k = b.dataset.solo; ST.solo[k] = !ST.solo[k]; applyMS(); });
   applyMS();
-  $app.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => { if (!S.demo) location.href = `/api/episodes/${ST.id}/export/track/${b.dataset.dl}${q}`; });
+  const q = scene ? `?scene=${scene.n}` : '';
+  $app.querySelectorAll('[data-dl]').forEach(b => b.onclick = async () => {
+    if (S.demo || b.dataset.busy) return;
+    b.dataset.busy = '1'; b.disabled = true; const t0 = b.title; b.title = 'A preparar a faixa…'; b.style.opacity = '.6';
+    const note = document.getElementById('stnote'), say = t => { if (note) note.textContent = t; };
+    try {
+      say('A preparar a faixa… faixas longas podem demorar um pouco.');
+      const { job } = await api(`/api/episodes/${ST.id}/export/track/${b.dataset.dl}/prepare${q}`, { method: 'POST' });
+      for (let i = 0; ; i++) {
+        await new Promise(r => setTimeout(r, 1500));
+        const st = await api(`/api/export/track-job/${job}`);
+        if (st.status === 'erro') throw new Error('Não foi possível montar a faixa: ' + (st.error || 'erro desconhecido'));
+        if (st.status === 'pronto') break;
+        if (i > 400) throw new Error('A faixa demorou demasiado. Tenta outra vez.');
+      }
+      say('Faixa pronta, a descarregar.');
+      location.href = `/api/export/track-job/${job}?download=1`;
+    } catch (e) { say(''); alert(e.message); }
+    delete b.dataset.busy; b.disabled = false; b.title = t0; b.style.opacity = '';
+  });
   applyZoom(ST.zoom);
   sc.scrollLeft = keepLeft;
   requestAnimationFrame(() => { const r = document.getElementById('ruler'); if (r) r.innerHTML = ticksHTML(); });

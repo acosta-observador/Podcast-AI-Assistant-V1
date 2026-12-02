@@ -121,16 +121,47 @@ def render(src: Path, cuts: list[dict], dst: Path, fade: float = 0.012, lead: fl
         run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", str(dst)])
 
 
+def _decode_stereo(path: Path, sr: int) -> np.ndarray:
+    """Um som → float32 estéreo (n, 2) a sr Hz."""
+    p = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-f", "f32le", "-ac", "2", "-ar", str(sr), "-"],
+                       capture_output=True, stdin=subprocess.DEVNULL)
+    if p.returncode != 0:
+        raise RuntimeError(f"ffmpeg falhou ao ler {Path(path).name}: {p.stderr.decode(errors='ignore')[-300:]}")
+    x = np.frombuffer(p.stdout, dtype=np.float32)
+    return x[: len(x) // 2 * 2].reshape(-1, 2)
+
+
 def mix_track(items: list[dict], total: float, dst: Path) -> None:
     """Uma faixa de sound design como WAV 24-bit: cada som no seu instante (items: {file, start, gain}), com silêncio entre eles.
-    O ficheiro tem 'total' segundos, para todas as faixas ficarem alinhadas quando se importam numa DAW."""
-    cmd = ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-t", f"{total:.3f}", "-i", "anullsrc=r=44100:cl=stereo"]
-    for it in items:
-        cmd += ["-i", str(it["file"])]
-    parts, labels = [], ["[0:a]"]
-    for k, it in enumerate(items, 1):
-        ms = max(0, int(it["start"] * 1000))
-        parts.append(f"[{k}:a]aformat=sample_rates=44100:channel_layouts=stereo,adelay={ms}|{ms},volume={it['gain']:.3f}[a{k}]")
-        labels.append(f"[a{k}]")
-    parts.append("".join(labels) + f"amix=inputs={len(labels)}:duration=first:normalize=0:dropout_transition=0[out]")
-    run(cmd + ["-filter_complex", ";".join(parts), "-map", "[out]", "-c:a", "pcm_s24le", str(dst)])
+    O ficheiro tem 'total' segundos, para todas as faixas ficarem alinhadas quando se importam numa DAW.
+    Monta por janelas de 20 s e só tem em memória os sons que estão a tocar nessa janela: o tamanho da faixa não pesa na memória
+    (o filtro adelay do ffmpeg reservava memória proporcional ao atraso de cada som e rebentava em faixas longas)."""
+    import wave
+    sr, win = 44100, 44100 * 20
+    n_total = int(total * sr) + 1
+    todo = sorted(({"file": it["file"], "s0": int(max(0.0, it["start"]) * sr), "gain": float(it["gain"])} for it in items), key=lambda c: c["s0"])
+    active: list[dict] = []
+    nxt = 0
+    with wave.open(str(dst), "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(3)
+        w.setframerate(sr)
+        for a in range(0, n_total, win):
+            b = min(n_total, a + win)
+            while nxt < len(todo) and todo[nxt]["s0"] < b:                       # entram os sons que começam nesta janela
+                c = todo[nxt]
+                nxt += 1
+                c["x"] = _decode_stereo(c["file"], sr) * c["gain"]
+                active.append(c)
+            buf = np.zeros((b - a, 2), dtype=np.float32)
+            keep = []
+            for c in active:
+                e0 = c["s0"] + len(c["x"])
+                lo, hi = max(a, c["s0"]), min(b, e0)
+                if hi > lo:
+                    buf[lo - a:hi - a] += c["x"][lo - c["s0"]:hi - c["s0"]]
+                if e0 > b:
+                    keep.append(c)                                                # ainda toca na janela seguinte
+            active = keep
+            pcm = (np.clip(buf, -1.0, 1.0) * 8388607.0).astype("<i4")
+            w.writeframes(pcm.view(np.uint8).reshape(-1, 4)[:, :3].tobytes())      # 24-bit little-endian
