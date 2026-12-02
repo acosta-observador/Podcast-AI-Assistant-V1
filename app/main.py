@@ -245,6 +245,29 @@ def admin_health(request: Request):
                     out["claude"].append({"model": model, "ok": False, "status": r.status_code, "error": msg})
             except Exception as e:
                 out["claude"].append({"model": model, "ok": False, "error": str(e)[:200]})
+    if API_KEY:                                          # ElevenLabs: um efeito de 0,5 s (custa quase nada) e os créditos que restam
+        el = {"sfx": None, "credits": None}
+        for model in dict.fromkeys([sounddesign.SFX_MODEL, sounddesign.SFX_FALLBACK_MODEL]):
+            t0 = time.time()
+            try:
+                r = httpx.post(sounddesign.SFX_URL, timeout=60, headers={"xi-api-key": API_KEY},
+                               json={"text": "short wooden knock", "duration_seconds": 0.5, "model_id": model})
+                if r.status_code == 200:
+                    el["sfx"] = {"model": model, "ok": True, "ms": int((time.time() - t0) * 1000), "fallback": model != sounddesign.SFX_MODEL}
+                    break
+                try:
+                    msg = r.json().get("detail", {}).get("message", r.text[:160])
+                except Exception:
+                    msg = r.text[:160]
+                el["sfx"] = {"model": model, "ok": False, "status": r.status_code, "error": str(msg)[:200]}
+            except Exception as e:
+                el["sfx"] = {"model": model, "ok": False, "error": str(e)[:200]}
+        try:
+            sub = httpx.get("https://api.elevenlabs.io/v1/user/subscription", timeout=15, headers={"xi-api-key": API_KEY}).json()
+            el["credits"] = {"used": sub.get("character_count"), "limit": sub.get("character_limit"), "tier": sub.get("tier")}
+        except Exception:
+            pass
+        out["elevenlabs"] = el
     return out
 
 

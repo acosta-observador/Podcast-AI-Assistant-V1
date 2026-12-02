@@ -1458,7 +1458,7 @@ async function adminPage() {
     <p class="note" style="margin:0 0 10px">Ficam ${tr?.days || 30} dias. Restaurar repõe o guião, as indicações, as notas e os sons escritos; a gravação e os sons gerados não se guardam (a gravação volta a carregar-se no episódio).</p>
     <div class="adm-l">${tr && tr.items.length ? tr.items.map(t => `<div class="card adm-r"><div><b>${esc(t.title)}</b><small>Apagado a ${new Date(t.deleted * 1000).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${t.indications} indicações${t.notes ? `, ${t.notes} notas` : ''} · restam ${t.days_left} dias</small></div><span style="display:flex;gap:8px"><button class="btn blue" data-restore="${esc(t.name)}">Restaurar</button><button class="btn" data-trashdel="${esc(t.name)}" aria-label="Apagar definitivamente">${I.trash}</button></span></div>`).join('') : '<div class="card empty">Não há episódios apagados.</div>'}</div>
     <p class="section-t" style="margin-top:28px">Serviços</p>
-    <div class="card adm-r"><div><b>Claude e ElevenLabs</b><small id="hres">Faz uma chamada mínima a cada modelo do Claude para confirmar que a chave e o saldo estão bons.</small></div><button class="btn" id="hchk">Verificar</button></div>
+    <div class="card adm-r"><div><b>Claude e ElevenLabs</b><small id="hres">Faz uma chamada mínima ao Claude e à ElevenLabs (um efeito de 0,5 s) para confirmar que as chaves funcionam, qual o modelo de efeitos em uso e os créditos que restam.</small></div><button class="btn" id="hchk">Verificar</button></div>
     <p class="note" style="margin-top:16px">Os administradores definem-se no Render, na variável <b>ADMIN_EMAILS</b> (emails separados por vírgula).</p></div>`;
   $app.querySelectorAll('[data-restore]').forEach(b => b.onclick = async () => {
     try { await api('/api/admin/trash/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: b.dataset.restore }) }); S.list = null; adminPage(); }
@@ -1474,7 +1474,10 @@ async function adminPage() {
     try {
       const r = await api('/api/admin/health');
       const c = r.claude.length ? r.claude.map(m => m.ok ? `✓ ${esc(m.model)} (${m.ms} ms)` : `✗ ${esc(m.model)}: ${esc(m.error || m.status)}`).join('<br>') : '✗ Claude: falta a ANTHROPIC_API_KEY no servidor';
-      out.innerHTML = `${c}<br>${r.elevenlabs_key ? '✓ ElevenLabs configurada' : '✗ Falta a ELEVENLABS_API_KEY'}`;
+      const e = r.elevenlabs, sfx = e?.sfx, cr = e?.credits;
+      const el = !r.elevenlabs_key ? '✗ Falta a ELEVENLABS_API_KEY' : !sfx ? '✗ ElevenLabs sem resposta'
+        : sfx.ok ? `✓ Efeitos ElevenLabs: ${esc(sfx.model)} (${sfx.ms} ms)${sfx.fallback ? ' · atenção: o v3 foi recusado e usou-se o v2' : ''}` : `✗ Efeitos ElevenLabs (${esc(sfx.model)}): ${esc(sfx.error || sfx.status)}`;
+      out.innerHTML = `${c}<br>${el}${cr?.limit ? `<br>Créditos ElevenLabs: ${Number(cr.used).toLocaleString('pt-PT')} de ${Number(cr.limit).toLocaleString('pt-PT')} usados${cr.tier ? ' (' + esc(cr.tier) + ')' : ''}` : ''}`;
     } catch (e) { out.textContent = 'Não consegui verificar: ' + e.message; }
     hb.disabled = false;
   };
