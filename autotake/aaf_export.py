@@ -51,7 +51,7 @@ def pcm_wav(src: Path, dst: Path | None, start: float = 0.0, dur: float | None =
     return len(p.stdout) // ((3 if bits == 24 else 2) * ch)
 
 
-HANDLE = 5.0     # segundos de áudio extra de cada lado dos clips da narração, para o sonoplasta poder expandir a waveform
+HANDLE = float(__import__('os').getenv('AAF_HANDLE_SECONDS', '5'))  # 0 desliga as handles     # segundos de áudio extra de cada lado dos clips da narração, para o sonoplasta poder expandir a waveform
 
 
 def _span(c: dict, max_lead: float | None = None):
