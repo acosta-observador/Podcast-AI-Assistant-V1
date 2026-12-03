@@ -152,6 +152,7 @@ def build_aaf(dst: Path, name: str, tracks: list[dict], progress=lambda done, to
                 wav.unlink(missing_ok=True)
                 done += 1
                 progress(done, total)
+            seq.length = pos                              # o comprimento da sequência tem de ser a soma dos clips (o Pro Tools exige)
 
 
 def write_bwf(dst: Path, pcm: bytes, ch: int, bits: int, time_ref: int, description: str = "") -> None:
@@ -228,6 +229,9 @@ def build_aaf_linked(dst_zip: Path, name: str, tracks: list[dict], progress=lamb
                                          "duration_ts": n_all}]}
                     master, src_mob, _tape = f.content.link_external_wav(meta)
                     master.name = c["name"]
+                    for ms in master.slots:               # sequências do master mob: comprimento = duração do ficheiro
+                        if ms.segment.length == 0:
+                            ms.segment.length = n_all
                     try:                                      # o caminho fica relativo à pasta 'Audio Files'
                         src_mob.descriptor["Locator"][0]["URLString"].value = "file:///Audio%20Files/" + fname.replace(" ", "%20")
                     except Exception:
@@ -240,6 +244,7 @@ def build_aaf_linked(dst_zip: Path, name: str, tracks: list[dict], progress=lamb
                     pos += n
                     done += 1
                     progress(done, total)
+                seq.length = pos                          # o comprimento da sequência tem de ser a soma dos clips (o Pro Tools exige)
         readme = ("Pacote para o Pro Tools (AAF com áudio ligado)\n\n"
                   "1. Descomprime o zip. O .aaf e a pasta 'Audio Files' têm de ficar lado a lado.\n"
                   "2. No Pro Tools: File > Import > Session Data... e escolhe o ficheiro .aaf.\n"
