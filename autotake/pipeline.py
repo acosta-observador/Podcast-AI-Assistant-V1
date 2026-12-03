@@ -89,15 +89,16 @@ def build_cuts(result: dict, selections: dict, scenes: list[dict] | None = None)
             continue
         block_cuts = []
         if choice["mode"] == "composite" and b.get("composite"):
-            for (s, e), n in zip(b["composite"]["cuts"], b["composite"]["takes"]):
+            for k, ((s, e), n) in enumerate(zip(b["composite"]["cuts"], b["composite"]["takes"])):
+                i0, i1 = b["composite"]["segments"][k]
                 block_cuts.append({"start": s, "end": e, "gap_after": GAP_INSIDE_COMPOSITE,
-                                   "block": b["index"], "take": n})
+                                   "block": b["index"], "take": n, "i0": i0, "i1": i1, "seg": k})
         else:
             t = next((t for t in b["takes"] if t["n"] == choice.get("take")), None)
             if not t:
                 continue
             block_cuts.append({"start": t["cut"][0], "end": t["cut"][1], "gap_after": 0,
-                               "block": b["index"], "take": t["n"]})
+                               "block": b["index"], "take": t["n"], "i0": t["i0"], "i1": t["i1"], "seg": None})
         per_block.append((b["index"], block_cuts))
     have = {i for i, _ in per_block}
     firsts = {next((x for x in sc["blocks"] if x in have), None) for sc in (scenes or [])}

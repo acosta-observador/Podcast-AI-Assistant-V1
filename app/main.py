@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Res
 
 import numpy as np
 
-from autotake import script_parser, aaf_export, analysis as analysis_tools, audio as audio_tools, maestro as maestro_tools, sounddesign
+from autotake import script_parser, aaf_export, verify as verify_tools, analysis as analysis_tools, audio as audio_tools, maestro as maestro_tools, sounddesign
 from autotake.export import to_reaper
 from autotake.pipeline import GAP_BETWEEN_BLOCKS, build_cuts, process, render_episode
 
@@ -271,6 +271,32 @@ def admin_health(request: Request):
     return out
 
 
+@app.get("/api/admin/verify")
+def admin_verify(request: Request):
+    """Relatório da dupla verificação interna, por episódio (só administradores)."""
+    _need_admin(request)
+    out = []
+    for p in sorted(DATA.iterdir()):
+        v = read_json(p / "verify.json") if p.is_dir() else None
+        m = read_json(p / "meta.json") if p.is_dir() else None
+        if v and m:
+            last = (v.get("rounds") or [{}])[-1]
+            out.append({"id": p.name, "title": m.get("title"), "ok": v.get("ok"), "error": v.get("error"),
+                        "cuts": last.get("cuts"), "problemas": last.get("problemas"), "corrigidos": v.get("fixed", 0),
+                        "detalhe": last.get("detalhe", [])[:10]})
+    return out
+
+
+@app.post("/api/admin/verify/{eid}")
+def admin_verify_run(eid: str, request: Request):
+    _need_admin(request)
+    d = ep_dir(eid)
+    if not read_json(d / "result.json"):
+        raise HTTPException(400, "O episódio ainda não foi processado")
+    verify_jobs.submit(run_verify, d)
+    return {"ok": True}
+
+
 @app.get("/api/admin/trash")
 def admin_trash(request: Request):
     _need_admin(request)
@@ -417,9 +443,35 @@ def run_autotake(d: Path) -> None:
         set_state(d, attempts=tries)
         process(d, API_KEY, lambda stage, msg="": set_state(d, status=stage, message=msg))
         set_state(d, status="pronto", message="", attempts=0)
+        if VERIFY_CUTS and API_KEY:
+            verify_jobs.submit(run_verify, d)
     except Exception as e:
         traceback.print_exc()
         set_state(d, status="erro", message=str(e))
+
+
+verify_jobs = ThreadPoolExecutor(max_workers=1)                                  # dupla verificação interna do AutoTake
+VERIFY_CUTS = os.getenv("VERIFY_CUTS", "1") != "0"
+
+
+def run_verify(d: Path) -> None:
+    """Interno: monta o áudio, transcreve-o outra vez e confere se há palavras cortadas; corrige alargando o corte."""
+    rp = d / "result.json"
+    try:
+        m0 = rp.stat().st_mtime
+        can_fix = not [c for c in read_struct(d)["clips"]]            # com sons já colocados, só reporta (alargar cortes desloca-os)
+
+        def save(result):
+            with _lock:
+                if rp.stat().st_mtime != m0:
+                    raise RuntimeError("o episódio mudou durante a verificação")
+                write_json(rp, result)
+
+        rep = verify_tools.run(d, API_KEY, can_fix, save)
+        print(f"[verify] {d.name}: {rep['rounds'][-1]['problemas']} corte(s) com palavras em falta; corrigidos {rep['fixed']}", flush=True)
+    except Exception as e:
+        traceback.print_exc()
+        write_json(d / "verify.json", {"ok": None, "error": str(e)[:300]})
 
 
 def run_render(d: Path) -> None:
