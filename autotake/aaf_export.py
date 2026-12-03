@@ -129,10 +129,12 @@ def build_aaf(dst: Path, name: str, tracks: list[dict], progress=lambda done, to
     done = 0
     with tempfile.TemporaryDirectory() as tmp, aaf2.open(str(dst), "w") as f:
         comp = f.create.CompositionMob(name)
+        comp.usage = "Usage_TopLevel"                    # composição principal: é a que o Pro Tools procura
         f.content.mobs.append(comp)
         for t in laid:
             slot = comp.create_sound_slot(edit_rate=SR)
             slot.name = t["name"]
+            slot["PhysicalTrackNumber"].value = len(comp.slots)
             seq, pos = slot.segment, 0
             for c in t["clips"]:
                 wav = Path(tmp) / "clip.wav"
@@ -212,10 +214,12 @@ def build_aaf_linked(dst_zip: Path, name: str, tracks: list[dict], progress=lamb
         aaf_path = Path(tmp) / f"{safe(name)}.aaf"
         with aaf2.open(str(aaf_path), "w") as f:
             comp = f.create.CompositionMob(name)
+            comp.usage = "Usage_TopLevel"                    # composição principal: é a que o Pro Tools procura
             f.content.mobs.append(comp)
             for ti, t in enumerate(laid, 1):
                 slot = comp.create_sound_slot(edit_rate=SR)
                 slot.name = t["name"]
+                slot["PhysicalTrackNumber"].value = ti
                 seq, pos = slot.segment, 0
                 for ci, c in enumerate(t["clips"], 1):
                     fname = f"{ti:02d}-{ci:03d} {safe(c['name'])}.wav"
