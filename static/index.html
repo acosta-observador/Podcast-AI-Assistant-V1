@@ -25,6 +25,11 @@ button:disabled{cursor:default}
 :focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:2px;border-radius:8px}
 a{color:var(--accent);text-decoration:none}
 a.btn{text-decoration:none}
+.chip svg{width:14px;height:14px;flex:none;vertical-align:-2px;margin-right:4px}
+.sug-g{margin:6px 0 0;border:1px dashed var(--faint);border-radius:12px;padding:2px 10px;background:color-mix(in srgb,var(--bg) 70%,transparent)}
+.sug-g>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;padding:6px 0;font-size:13px;font-weight:600;color:#5b3fd1}
+.sug-g>summary::-webkit-details-marker{display:none}.sug-g>summary svg{width:14px;height:14px}
+.ind-i.sug{border-style:dashed;opacity:.92}
 
 /* estrutura com barra lateral */
 .shell{display:flex;flex-wrap:wrap;min-height:100vh}
@@ -1096,7 +1101,7 @@ async function notesHome() {
 }
 
 /* ---------- Indicações Sonoplastia: a Redação escreve por cena, a Sonoplastia lê antes de editar ---------- */
-const IN = { id: null, data: null, comp: null, all: false, poll: null };
+const IN = { id: null, data: null, comp: null, all: false, poll: null, showSug: false, sugOpen: new Set() };
 const anRunning = a => a.status === 'a sugerir sons' || a.status === 'a resumir cenas';
 const dirTabs = a => `<div class="dtabs"><a class="${a === 'ind' ? 'on' : ''}" href="#/indicacoes">Indicações de Guião</a><a class="${a === 'rev' ? 'on' : ''}" href="#/direcao">Revisão de Guião</a></div>`;
 const inShell = html => { const r = getRole(); return r.mode === 'direcao' ? dirTop(r) + `<div class="wrap">${dirTabs('ind')}${html}</div>` : shell('indic', `<div class="wrap">${html}</div>`); };
@@ -1171,7 +1176,7 @@ addEventListener('scroll', () => { if (nowTick) return; nowTick = true; requestA
 
 function renderIndic() {
   const d = IN.data, role = getRole(), dir = role.mode === 'direcao', me = dir ? role.name : 'Sonoplastia';
-  const script = d.script || [], inds = d.indications || [], total = inds.length, open = inds.filter(i => i.status !== 'feita').length;
+  const script = d.script || [], allInds = d.indications || [], inds = allInds.filter(i => i.status !== 'sugestao'), sugs = allInds.filter(i => i.status === 'sugestao'), total = inds.length, open = inds.filter(i => i.status !== 'feita').length;
   const an = d.analysis || {}, claudeBusy = anRunning(an);
   const scenes = d.scenes && d.scenes.length ? d.scenes : [{ n: 1, title: 'Guião', from: 0, to: 1e9 }];
   const isHead = x => x.type === 'titulo' && /^[\[(#\s]*(cena|scene)\s*\d+/i.test(x.text);
@@ -1191,11 +1196,14 @@ function renderIndic() {
         : `<button class="btn ${i.status === 'feita' ? '' : 'blue'}" data-done="${i.id}">${i.status === 'feita' ? 'Reabrir' : I.check + 'Feita'}</button><button class="btn" data-reply="${i.id}">Responder</button>`}</div></div>`;
   };
   /* uma linha = o texto do guião (à esquerda, como no documento) + a caixa das indicações (à direita) */
-  const line = (cls, left, mine, sc, item) => {
+  const sugRow = i => `<div class="ind-i sug cat-${catOf(i)}" data-i="${i.id}"><p class="t">${esc(i.text)}</p>${i.quote ? `<p class="qt">“${esc(i.quote)}”</p>` : ''}
+      <div class="ac"><button class="btn blue" data-acc="${i.id}">Aceitar</button><button class="btn" data-del="${i.id}" aria-label="Descartar">${I.trash}</button></div></div>`;
+  const sugGroup = (list, key) => !list.length ? '' : `<details class="sug-g" data-sk="${key}" ${IN.showSug || IN.sugOpen.has(key) ? 'open' : ''}><summary>${I.spark}${list.length} ${pl(list.length, 'sugestão', 'sugestões')} do Claude</summary>${list.map(sugRow).join('')}</details>`;
+  const line = (cls, left, mine, sc, item, sg = []) => {
     const active = IN.comp && IN.comp.scene === sc && IN.comp.item === item ? IN.comp.cat : null;
     return `<div class="doc-r ${cls}" data-sc="${sc}" data-it="${item == null ? '' : item}"><div class="doc-l">${left}</div><div class="doc-s">${CATS.map(([k, lab]) => {
       const m = mine.filter(i => catOf(i) === k);
-      return `<div class="doc-c cat-${k}" data-l="${lab}">${m.map(row).join('')}${active !== k ? `<button class="doc-add" data-add="${sc}:${item == null ? '' : item}:${k}" aria-label="Indicação de ${lab}">+</button>` : ''}</div>`;
+      return `<div class="doc-c cat-${k}" data-l="${lab}">${m.map(row).join('')}${sugGroup(sg.filter(i => catOf(i) === k), `${sc}:${item == null ? '' : item}:${k}`)}${active !== k ? `<button class="doc-add" data-add="${sc}:${item == null ? '' : item}:${k}" aria-label="Indicação de ${lab}">+</button>` : ''}</div>`;
     }).join('')}${comp(sc, item)}</div></div>`;
   };
   /* texto com highlight nas partes que a Redação seleccionou (a frase + a ordem em que aparece, para palavras repetidas) */
@@ -1231,11 +1239,13 @@ function renderIndic() {
     items.forEach(x => rendered.add(x.id));
     const mineScene = inds.filter(i => i.scene === sc.n && (i.item == null || !items.some(x => x.id === i.item)));
     const sOpen = inds.filter(i => i.scene === sc.n && i.status !== 'feita').length;
-    return line('doc-h', `<h2><span class="hl-c">CENA ${sc.n}</span>${sOpen ? `<span class="pill warn">${sOpen} por tratar</span>` : ''}</h2>`, mineScene, sc.n, null)
+    const sugScene = sugs.filter(i => i.scene === sc.n), sugHere = sugScene.filter(i => i.item == null || !items.some(x => x.id === i.item));
+    return line('doc-h', `<h2><span class="hl-c">CENA ${sc.n}</span>${sOpen ? `<span class="pill warn">${sOpen} por tratar</span>` : ''}${sugScene.length ? `<button class="chip" data-accsc="${sc.n}" title="Passam a indicações normais, que entram no Esqueleto">Aceitar as ${sugScene.length} do Claude</button>` : ''}</h2>`, mineScene, sc.n, null, sugHere)
       + blocks(items).map(bk => {
         const ids = bk.parts.map(x => x.id), first = ids[0], mine = inds.filter(i => i.scene === sc.n && ids.includes(i.item));
-        if (bk.kind === 'n') return line('', ptxt(bk.parts.map(x => x.text).join(' '), 0, mine), mine, sc.n, first);
-        if (bk.kind === 'i') return line('doc-iv', '<div class="iv-box">' + bk.parts.map((x, pi) => x.type === 'nota' ? ptxt(x.text, pi, mine).replace('<p ', '<p class="mk" ') : ptxt(x.text, pi, mine)).join('') + '</div>', mine, sc.n, first);
+        const sg = sugs.filter(i => i.scene === sc.n && ids.includes(i.item));
+        if (bk.kind === 'n') return line('', ptxt(bk.parts.map(x => x.text).join(' '), 0, mine), mine, sc.n, first, sg);
+        if (bk.kind === 'i') return line('doc-iv', '<div class="iv-box">' + bk.parts.map((x, pi) => x.type === 'nota' ? ptxt(x.text, pi, mine).replace('<p ', '<p class="mk" ') : ptxt(x.text, pi, mine)).join('') + '</div>', mine, sc.n, first, sg);
         const cls = bk.kind === 'titulo' ? 'doc-sub' : 'doc-mk';
         return `<div class="doc-r ${cls}"><div class="doc-l"><p>${esc(bk.parts[0].text)}</p></div><div class="doc-s"></div></div>`;
       }).join('');
@@ -1246,6 +1256,7 @@ function renderIndic() {
         <p class="page-s" style="font-size:15px;margin-top:4px">${total ? `${total} ${pl(total, 'indicação', 'indicações')}${open ? `, ${open} por tratar` : ', todas tratadas'}` : 'Seleciona texto no guião ou clica em + para escrever a primeira indicação.'}</p></div>
       ${dir ? '' : `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn blue" id="claude" ${S.demo || claudeBusy || !d.claude ? 'disabled' : ''} title="${d.claude ? 'O Claude lê o guião e acrescenta indicações de som, sem apagar as que já existem' : 'Falta a chave da Anthropic no servidor'}">${I.spark}${claudeBusy ? 'O Claude está a ler…' : 'Pedir indicações ao Claude'}</button>
         <a class="btn" href="#/estrutura/${IN.id}">${I.layers}Esqueleto</a></div>`}</div>
+    ${sugs.length ? `<p style="margin:0 0 12px"><button class="chip" id="sugtog">${I.spark}${IN.showSug ? 'Esconder' : 'Ver'} as ${sugs.length} ${pl(sugs.length, 'sugestão', 'sugestões')} do Claude</button></p>` : ''}
     ${claudeBusy ? `<p class="st-note" style="margin:0 0 12px">${esc(an.status === 'a resumir cenas' ? 'O Claude está a ler o episódio…' : `A sugerir indicações, ${an.done} de ${an.total} cenas…`)}</p>` : ''}
     ${an.status === 'erro' ? `<div class="errbox" style="margin:0 0 12px">${esc(an.message)}</div>` : ''}${Object.entries(an.errors || {}).map(([n, m]) => `<div class="errbox" style="margin:0 0 12px">Cena ${n}: ${esc(m)}</div>`).join('')}
     <div class="doc"><div class="doc-hd doc-r"><div class="doc-now" aria-live="polite"><span class="hl-c" id="nowc"></span><span class="of" id="nowof"></span></div><div class="doc-s">${CATS.map(c => `<span class="cat-${c[0]}">${c[1]}</span>`).join('')}</div></div>${body}</div>`);
@@ -1276,6 +1287,13 @@ function renderIndic() {
     try { await api(`/api/episodes/${IN.id}/analysis/run`, jsonOpts('POST', { scene: 'all', replace: true })); } catch (e) { alert(e.message); return; }
     loadIndic();
   };
+  const st = document.getElementById('sugtog'); if (st) st.onclick = () => { IN.showSug = !IN.showSug; IN.sugOpen.clear(); renderIndic(); };
+  $app.querySelectorAll('details.sug-g').forEach(g => g.addEventListener('toggle', () => { g.open ? IN.sugOpen.add(g.dataset.sk) : IN.sugOpen.delete(g.dataset.sk); }));
+  $app.querySelectorAll('[data-acc]').forEach(b => b.onclick = () => patch(b.dataset.acc, { status: 'aberta' }));
+  $app.querySelectorAll('[data-accsc]').forEach(b => b.onclick = async () => {
+    try { await Promise.all(sugs.filter(i => i.scene === +b.dataset.accsc).map(i => api(`/api/episodes/${IN.id}/indications/${i.id}`, jsonOpts('PATCH', { status: 'aberta' })))); } catch (e) { alert(e.message); }
+    loadIndic();
+  });
   clearTimeout(IN.poll); if (claudeBusy) IN.poll = setTimeout(loadIndic, 3000);
   $app.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { IN.edit = { id: b.dataset.edit, kind: 'text' }; renderIndic(); });
   $app.querySelectorAll('[data-reply]').forEach(b => b.onclick = () => { IN.edit = { id: b.dataset.reply, kind: 'reply' }; renderIndic(); });
@@ -1289,7 +1307,7 @@ function renderIndic() {
   });
   $app.querySelectorAll('[data-del]').forEach(b => b.onclick = async e => {
     e.stopPropagation();
-    if (!(await askConfirm({ title: 'Apagar esta indicação?', text: 'A indicação deixa de aparecer no guião e não se desfaz.', ok: 'Apagar' }))) return;
+    if (!b.closest('.sug') && !(await askConfirm({ title: 'Apagar esta indicação?', text: 'A indicação deixa de aparecer no guião e não se desfaz.', ok: 'Apagar' }))) return;
     try { await api(`/api/episodes/${IN.id}/indications/${b.dataset.del}`, { method: 'DELETE' }); loadIndic(); } catch (err) { alert(err.message); }
   });
   $app.querySelectorAll('[data-done]').forEach(b => b.onclick = () => { const i = find(b.dataset.done); patch(i.id, { status: i.status === 'feita' ? 'aberta' : 'feita', by: me }); });

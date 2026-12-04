@@ -1239,7 +1239,11 @@ def _derive_lines(d: Path, an: dict) -> dict:
     """As indicações de guião (da Redação, da Sonoplastia e do Claude) → linhas de som por parágrafo de narração."""
     items = {it["id"]: it for it in an.get("items", [])}
     out: dict[str, list[str]] = {}
-    for i in sorted(read_indic(d)["items"], key=lambda x: x.get("created", 0)):
+    allv = read_indic(d)["items"]
+    human_scenes = {i.get("scene") for i in allv if i.get("status") != "sugestao"}
+    # prioridade às indicações humanas: as sugestões do Claude por aceitar só entram numa cena que não tenha mais nada
+    use = [i for i in allv if i.get("status") != "sugestao" or i.get("scene") not in human_scenes]
+    for i in sorted(use, key=lambda x: x.get("created", 0)):
         sc = next((s for s in an.get("scenes", []) if s["n"] == i.get("scene")), None)
         if not sc:
             continue
@@ -1382,7 +1386,7 @@ def run_suggest(d: Path, todo: list[int], notes: dict) -> None:
                             k = ind.get("next", 1)
                             ind["next"] = k + 1
                             it = {"id": f"i{k}", "scene": n, "item": iid, "text": l["text"], "author": "Claude", "created": time.time() + k / 1000,
-                                  "cat": {"music": "musica", "ambience": "ambiente"}.get(l["kind"], "efeitos"), "status": "aberta", "reply": ""}
+                                  "cat": {"music": "musica", "ambience": "ambiente"}.get(l["kind"], "efeitos"), "status": "sugestao", "src": "claude", "reply": ""}
                             if l["anchor"]:
                                 it.update(quote=l["anchor"], occ=0, part=0)
                             ind["items"].append(it)
@@ -2196,7 +2200,7 @@ def indications_overview():
         meta = read_json(d / "meta.json")
         if not meta or meta.get("kind") == "review" or not meta.get("script_file"):
             continue
-        its = read_indic(d)["items"]
+        its = [i for i in read_indic(d)["items"] if i.get("status") != "sugestao"]
         out.append({"id": meta["id"], "title": meta["title"], "project": meta.get("project"), "total": len(its),
                     "open": sum(1 for i in its if i.get("status") != "feita")})
     # Episódio 1 primeiro, depois o 2…: ordem natural do título (números como números)
@@ -2261,7 +2265,7 @@ def patch_indication(eid: str, iid: str, body: dict = Body(...)):
                     it["text"] = str(body["text"]).strip()[:2000]
                 if body.get("cat") in INDIC_CATS:
                     it["cat"] = body["cat"]
-                if body.get("status") in ("aberta", "feita"):
+                if body.get("status") in ("aberta", "feita", "sugestao"):
                     it["status"] = body["status"]
                     it["done_by"] = str(body.get("by", ""))[:40] if body["status"] == "feita" else ""
                 if "reply" in body:
