@@ -6,10 +6,10 @@
 <title>Podcast Plus AI Assistant</title>
 <style>
 :root{
-  --bg:#ffffff; --panel:#e8f1fb; --card:#edf4fc; --line:rgba(14,34,56,.11); --hover:#d9e7f6;
-  --text:#0e2238; --muted:#51677f; --faint:#7d93ab;
-  --accent:#0e2238; --accent-soft:rgba(14,34,56,.09); --blue:#2b86dc; --warn:#a85a00; --warn-soft:#e3cfae; --ok:#1f7a38;
-  --disc:#dfebf8; --ink:#0e2238; --grey:#8ea6bf;
+  --bg:#ffffff; --panel:#dde9f7; --card:#e6effa; --line:rgba(7,22,38,.22); --hover:#cfdff2;
+  --text:#06131f; --muted:#34495f; --faint:#4f647b;
+  --accent:#06131f; --accent-soft:rgba(7,22,38,.12); --blue:#1668c4; --warn:#8f4a00; --warn-soft:#e8cfa0; --ok:#17692f;
+  --disc:#dfebf8; --ink:#06131f; --grey:#6c8299;
   --r:22px;
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","Helvetica Neue",Arial,sans-serif;
   color-scheme:light;
@@ -24,6 +24,7 @@ button{cursor:pointer;background:none;border:0;padding:0}
 button:disabled{cursor:default}
 :focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:2px;border-radius:8px}
 a{color:var(--accent);text-decoration:none}
+a.btn{text-decoration:none}
 
 /* estrutura com barra lateral */
 .shell{display:flex;flex-wrap:wrap;min-height:100vh}
@@ -869,7 +870,7 @@ async function api(path, opts = {}) {
 /* ---------- navegação ---------- */
 window.addEventListener('hashchange', route);
 async function route() {
-  stopAudio(); clearTimeout(S.poll); stopStructure(); player.muted = false; clearTimeout(ST.poll); clearTimeout(AN.poll); clearTimeout(MA.poll); clearTimeout(RV.poll); stopReviewAudio(); player.onloadedmetadata = player.ontimeupdate = player.onpause = player.onplay = null; if (!player.paused) player.pause();
+  stopAudio(); clearTimeout(S.poll); stopStructure(); player.muted = false; clearTimeout(ST.poll); clearTimeout(MA.poll); clearTimeout(RV.poll); stopReviewAudio(); player.onloadedmetadata = player.ontimeupdate = player.onpause = player.onplay = null; if (!player.paused) player.pause();
   const role = getRole();
   if (location.hash === '#/admin') return adminPage();
   if (!role) return gatePage();
@@ -889,8 +890,8 @@ async function route() {
   if (location.hash === '#/autotake') return home();
   const mm = location.hash.match(/^#\/maestro(?:\/([\w-]+))?(?:\/(\d+))?$/);
   if (mm) return maestroPage(mm[1], mm[2] ? +mm[2] : null);
-  const ma = location.hash.match(/^#\/analise(?:\/([\w-]+))?(?:\/(\d+))?$/);
-  if (ma) return analisePage(ma[1], ma[2] ? +ma[2] : null);
+  const ma = location.hash.match(/^#\/analise(?:\/([\w-]+))?/);
+  if (ma) { location.hash = ma[1] ? '#/indicacoes/' + ma[1] : '#/indicacoes'; return; }
   const me = location.hash.match(/^#\/estrutura(?:\/([\w-]+))?(?:\/(\d+))?$/);
   if (me) return estruturaPage(me[1], me[2] ? +me[2] : null);
   return projectsPage();
@@ -918,11 +919,9 @@ function side(active) {
   const it = (key, href, icon, label) => `<a class="nav-i ${active === key ? 'on' : ''}" href="${href}">${icon}<span>${label}</span></a>`;
   return `<aside class="side">
     <a class="logo" href="#/"><i>${I.logo}</i><span>Podcast Plus<em>AI Assistant</em></span></a>
-    <a class="back" href="#/">${I.chevL}Projetos</a>
-    <div class="proj-n"><b>${esc(PROJECT.name)}</b><span>${PROJECT.total} episódios</span></div>
-    <p class="sec">Projeto</p>${it('geral', '#/projeto/' + PROJECT.id, I.grid, 'Visão geral')}${it('espaco', '#/espaco', I.disk, 'Espaço do servidor')}
-    <p class="sec">Funcionalidades</p>${it('autotake', '#/autotake', I.wave, 'AutoTake')}${it('analise', '#/analise', I.doc, 'Análise de Guião')}${it('maestro', '#/maestro', I.music, 'Maestro')}${it('estrutura', '#/estrutura', I.layers, 'Esqueleto')}
-    <p class="sec">Revisão</p>${it('indic', '#/indicacoes', I.doc, 'Indicações da Redação')}${it('notas', '#/notas', I.note, 'Notas da Redação')}
+    <div class="proj-n"><b>${esc(PROJECT.name)}</b><a class="back" href="#/" style="padding:0;font-size:13px">Mudar de projeto</a></div>
+    ${it('autotake', '#/autotake', I.wave, 'AutoTake')}${it('indic', '#/indicacoes', I.doc, 'Indicações de Guião')}${it('estrutura', '#/estrutura', I.layers, 'Esqueleto')}${it('notas', '#/notas', I.note, 'Revisão de Guião')}
+    <p class="sec">Mais</p>${it('geral', '#/projeto/' + PROJECT.id, I.grid, 'Episódios')}${it('espaco', '#/espaco', I.disk, 'Espaço do servidor')}
     <div class="who"><span>Perfil: <b>Sonoplastia</b></span><a href="#" onclick="switchRole();return false">Mudar</a>${S.me?.admin ? '<a href="#/admin" style="margin-left:10px">Admin</a>' : ''}<a href="/auth/logout" style="margin-left:10px">Sair</a></div>
   </aside>`;
 }
@@ -935,7 +934,6 @@ async function projectsPage() {
   $app.innerHTML = `<div class="top"><div class="top-in"><a class="logo" href="#/" style="padding:0"><i>${I.logo}</i><span style="font-size:15px">Podcast Plus <em style="display:inline;margin-left:4px">AI Assistant</em></span></a><div></div><div class="top-actions"><span style="font-size:13px;color:var(--muted)">Sonoplastia</span><a href="#" onclick="switchRole();return false" style="font-size:13px;margin-left:12px">Mudar de perfil</a></div></div></div>
   <div class="wrap">
     <h1 class="page-t">Projetos</h1>
-    <p class="page-s">Um projeto por podcast. Abre um para trabalhar o áudio do episódio com as ferramentas do assistente.</p>
     <div class="projs">${ps.map(p => `<a class="card pcard" href="#/projeto/${p.id}"><div class="cov">${I.wave}</div>
         <div class="bd"><span class="pill run"><i></i>Podcast Plus</span><div><b>${esc(p.name)}</b><small>${p.total} episódios</small></div></div></a>`).join('')}
       <div class="card pcard pnew" id="pnew"><button type="button" class="pnew-b" id="pnewb" aria-label="Novo projeto"><span><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><b>Novo projeto</b></button>
@@ -965,9 +963,9 @@ async function projectPage() {
     if (!e) return `<label class="card epc epc-empty" data-up="new" data-n="${n}"><span class="epc-n">EP ${n}</span><b>Por começar</b><small>Clica para carregar o guião (PDF, Word ou texto)</small><input type="file" accept="${SCRIPT_EXT}" hidden></label>`;
     const only = !e.audio_file && e.state?.status === 'só guião';
     const links = only
-      ? `<a href="#/analise/${e.id}">Análise</a><a href="#/maestro/${e.id}">Maestro</a><a href="#/indicacoes/${e.id}">Indicações</a>${up('epc-up', 'script', e.id, 'Trocar guião', SCRIPT_EXT)}<a href="#" data-vers="${e.id}">Versões do guião</a>${up('epc-up', 'audio', e.id, 'Carregar gravação', AUDIO_EXT)}`
-      : `<a href="#/ep/${e.id}">Takes</a><a href="#/analise/${e.id}">Análise</a><a href="#/maestro/${e.id}">Maestro</a><a href="#/estrutura/${e.id}">Estrutura</a><a href="#/indicacoes/${e.id}">Indicações</a>${up('epc-up', 'script', e.id, 'Trocar guião', SCRIPT_EXT)}<a href="#" data-vers="${e.id}">Versões do guião</a>`;
-    return `<div class="card epc"><a class="epc-m" href="${only ? '#/analise/' + e.id : '#/ep/' + e.id}"><span class="epc-n">${n ? 'EP ' + n : 'EP'}</span><b>${esc(e.title)}</b>${only ? '<span class="pill">Só guião</span>' : statusPill(e.state)}</a>
+      ? `<a href="#/indicacoes/${e.id}">Indicações de Guião</a>${up('epc-up', 'script', e.id, 'Trocar guião', SCRIPT_EXT)}<a href="#" data-vers="${e.id}">Versões do guião</a>${up('epc-up', 'audio', e.id, 'Carregar gravação', AUDIO_EXT)}`
+      : `<a href="#/ep/${e.id}">Takes</a><a href="#/indicacoes/${e.id}">Indicações de Guião</a><a href="#/estrutura/${e.id}">Esqueleto</a>${up('epc-up', 'script', e.id, 'Trocar guião', SCRIPT_EXT)}<a href="#" data-vers="${e.id}">Versões do guião</a>`;
+    return `<div class="card epc"><a class="epc-m" href="${only ? '#/indicacoes/' + e.id : '#/ep/' + e.id}"><span class="epc-n">${n ? 'EP ' + n : 'EP'}</span><b>${esc(e.title)}</b>${only ? '<span class="pill">Só guião</span>' : statusPill(e.state)}</a>
       <div class="epc-l">${links}</div></div>`;
   };
   const done = Object.keys(slots).length;
@@ -996,159 +994,6 @@ async function projectPage() {
       catch (e) { alert(e.message); l.classList.remove('busy'); l.innerHTML = idle; inp.value = ''; }
     };
   });
-}
-
-/* ---------- Análise de Guião ---------- */
-const AN = { id: null, data: null, poll: null };
-const anRunning = a => a.status === 'a sugerir sons' || a.status === 'a resumir cenas';
-const nLines = t => (t || '').split('\n').filter(l => l.trim()).length;
-
-async function analisePage(wanted, scene) {
-  try { S.list = await api('/api/episodes'); } catch { S.list = []; }
-  S.list = S.list.filter(inProject);
-  if (!S.list.length) {
-    $app.innerHTML = shell('analise', `<div class="wrap"><h1 class="page-t">Análise de Guião</h1>
-      <p class="page-s" style="margin-bottom:32px">As cenas do guião e os sons de cada parágrafo.</p>
-      <div class="card empty">Ainda não há episódios. Carrega a gravação e o guião no <a href="#/autotake">AutoTake</a> primeiro.</div></div>`);
-    return;
-  }
-  const pick = S.list.find(e => e.id === wanted) || S.list.find(e => e.id === AN.id) || S.list.find(e => e.state?.status === 'pronto') || S.list[0];
-  AN.id = pick.id; AN.scene = scene || null;
-  await loadAnalysis();
-}
-
-async function loadAnalysis() {
-  clearTimeout(AN.poll);
-  try { AN.data = await api(`/api/episodes/${AN.id}/analysis`); }
-  catch (e) { $app.innerHTML = shell('analise', `<div class="wrap"><div class="errbox">${esc(e.message)}</div></div>`); return; }
-  const running = anRunning(AN.data.analysis), a = document.activeElement;
-  const typing = a && a.matches && a.matches('input.snd-add, [contenteditable], textarea');
-  if (!typing || (AN.wasRunning && !running)) renderAnalysis();
-  AN.wasRunning = running;
-  if (running) AN.poll = setTimeout(loadAnalysis, 3000);
-}
-
-const X_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-function lineParts(raw) {
-  let t = raw.trim().replace(/^[-•*·]\s*/, ''), kind = 'sfx';
-  const m = t.match(/^(m[úu]sica|music)\s*:\s*/i);
-  if (m) { kind = 'music'; t = t.slice(m[0].length); }
-  const i = t.indexOf('@');
-  return { kind, text: (i >= 0 ? t.slice(0, i) : t).trim(), anchor: i >= 0 ? t.slice(i + 1).trim() : '' };
-}
-const buildLine = p => (p.kind === 'music' ? 'música: ' : '') + p.text + (p.anchor ? ' @ ' + p.anchor : '');
-const linesOf = (an, id) => ((an.lines || {})[String(id)] || '').split('\n').filter(l => l.trim());
-function cellHTML(an, id) {
-  const chips = linesOf(an, id).map((raw, i) => { const p = lineParts(raw);
-    return `<span class="snd ${p.kind}" data-i="${i}" ${p.anchor ? `title="Entra em: ${esc(p.anchor)}"` : ''}>${p.kind === 'music' ? '♪' : ''}<span class="st" contenteditable="${S.demo ? 'false' : 'plaintext-only'}" spellcheck="false">${esc(p.text)}</span><button class="x" type="button" aria-label="Remover ${esc(p.text)}" ${S.demo ? 'disabled' : ''}>${X_SVG}</button></span>`; }).join('');
-  return chips + (S.demo ? '' : `<input class="snd-add" type="text" maxlength="300" placeholder="+ som (Enter)" aria-label="Acrescentar som">`);
-}
-async function saveLines(an, id, arr) {
-  (an.lines = an.lines || {})[String(id)] = arr.join('\n');
-  await api(`/api/episodes/${AN.id}/analysis/lines`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item: id, text: arr.join('\n') }) }).catch(showErr);
-}
-function bindCell(an, w) {
-  const id = +w.dataset.item, redraw = (focusAdd) => { w.innerHTML = cellHTML(an, id); bindCell(an, w); if (focusAdd) w.querySelector('.snd-add')?.focus(); };
-  w.querySelectorAll('.snd').forEach(chip => {
-    const i = +chip.dataset.i, st = chip.querySelector('.st');
-    chip.querySelector('.x').onclick = async () => { const arr = linesOf(an, id); arr.splice(i, 1); await saveLines(an, id, arr); redraw(); };
-    st.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); st.blur(); } };
-    st.onblur = async () => {
-      const arr = linesOf(an, id), p = lineParts(arr[i]), text = st.textContent.replace(/\s+/g, ' ').trim();
-      if (text === p.text) return;
-      if (!text) arr.splice(i, 1); else arr[i] = buildLine({ ...p, text });
-      await saveLines(an, id, arr); redraw();
-    };
-  });
-  const add = w.querySelector('.snd-add');
-  if (add) add.onkeydown = async e => {
-    if (e.key !== 'Enter' || !add.value.trim()) return;
-    e.preventDefault();
-    const arr = linesOf(an, id); arr.push(add.value.trim());
-    await saveLines(an, id, arr); redraw(true);
-  };
-}
-
-function renderAnalysis() {
-  const d = AN.data, an = d.analysis, busy = anRunning(an), scenes = an.scenes || [];
-  const sc = AN.scene ? scenes.find(x => x.n === AN.scene) : null;
-  const visible = s => (an.items || []).filter(it => it.id >= s.from && it.id <= s.to && (it.type === 'narracao' || it.type === 'entrevista'));
-  const soundsIn = s => visible(s).reduce((a, it) => a + nLines((an.lines || {})[String(it.id)]), 0);
-  const epOpts = S.list.map(e => `<option value="${e.id}" ${e.id === AN.id ? 'selected' : ''}>${esc(e.title)}</option>`).join('');
-  const total = scenes.reduce((a, s) => a + soundsIn(s), 0);
-  const status = !d.claude ? 'Falta a chave da Anthropic no servidor: podes escrever os sons à mão, mas não pedir sugestões ao Claude.'
-    : an.status === 'a resumir cenas' ? 'O Claude está a ler o episódio e a resumir cada cena…'
-    : an.status === 'a sugerir sons' ? `O Claude está a sugerir sons, ${an.done} de ${an.total} cenas…`
-    : '';
-  const errs = Object.entries(an.errors || {}).map(([n, m]) => `<div class="errbox" style="margin:0 0 12px">Cena ${n}: ${esc(m)}</div>`).join('');
-  const head = `<div class="ep-head"><div><h1 class="page-t">Análise de Guião</h1>
-      <p class="page-s">${sc ? `Cena ${sc.n}: ${esc(scLabel(sc))}` : 'As cenas do guião. Abre uma cena para ver os parágrafos e escrever, ao lado, os sons a ir buscar à ElevenLabs.'}</p></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        <select class="epsel" id="anep" aria-label="Episódio">${epOpts}</select>
- ${sc ? '' : `<button class="btn" id="ansum" ${S.demo || busy || !d.claude ? 'disabled' : ''} title="O Claude lê o episódio e escreve uma ficha de cada cena: lugar, clima, fontes de som e camadas. Melhora as sugestões e os prompts da ElevenLabs.">${I.spark}${scenes.some(s => s.brief) ? 'Refazer resumos' : 'Resumir cenas'}</button>`}
-        ${sc ? '' : `<button class="btn blue" id="anall" ${S.demo || busy || !d.claude ? 'disabled' : ''}>${I.spark}${busy ? 'A sugerir…' : 'Sugerir sons para as cenas'}</button>`}
-      </div></div>
-      ${status ? `<p class="st-note" style="margin:0 0 16px">${esc(status)}</p>` : ''}${errs}
-      ${an.status === 'erro' ? `<div class="errbox" style="margin:0 0 16px">${esc(an.message)}</div>` : ''}`;
-
-  if (!sc) {
-    $app.innerHTML = shell('analise', `${S.demo ? '<div class="banner">Demonstração: os dados são fictícios.</div>' : ''}<div class="wrap">${head}
-      <p class="st-note" style="margin:0 0 16px">${scenes.length} cenas, ${total} sons escritos. O Esqueleto vai buscar estes sons e monta a linha do tempo.</p>
-      <div class="projs" style="margin-top:0">${scenes.map(s => { const np = visible(s).filter(it => it.type === 'narracao').length, ns = soundsIn(s); return `
-        <a class="card fcard" href="#/analise/${AN.id}/${s.n}"><b style="font-size:13px;color:var(--muted);letter-spacing:.04em">CENA ${s.n}</b>
-          <b style="font-size:17px;line-height:1.3">${esc(scLabel(s))}</b>
-          ${s.brief?.summary ? `<span style="font-size:13px;line-height:1.4">${esc(s.brief.summary.length > 150 ? s.brief.summary.slice(0, 150) + '…' : s.brief.summary)}</span>` : ''}
-          <span>${np} parágrafos · ${ns ? `<b style="color:var(--accent)">${ns} sons</b>` : 'sem sons ainda'}</span></a>`; }).join('')}</div></div>`);
-    document.getElementById('ansum').onclick = async () => {
-      const force = scenes.some(s => s.brief?.edited) && confirm('Algumas fichas foram editadas por ti. Refazer substitui-as também? (Cancelar mantém as tuas.)');
-      try { await api(`/api/episodes/${AN.id}/analysis/summaries`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ force }) }); } catch (e) { alert(e.message); return; }
-      loadAnalysis();
-    };
-    document.getElementById('anall').onclick = async () => {
-      const missing = scenes.filter(s => soundsIn(s) === 0).length, replace = missing === 0;
-      if (replace && !confirm('Todas as cenas já têm sons. Voltar a pedir sugestões substitui o que lá está, incluindo as tuas edições. Continuar?')) return;
-      try { await api(`/api/episodes/${AN.id}/analysis/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scene: 'all', replace }) }); } catch (e) { alert(e.message); return; }
-      loadAnalysis();
-    };
-  } else {
-    const rows = visible(sc).map(it => it.type === 'entrevista'
-      ? `<div class="an-row"><div><span class="itag entrevista">ENTREVISTA${it.speaker ? ' · ' + esc(it.speaker.replace(/^[…. ]+/, '').slice(0, 40)) : ''}</span>
-          <div class="an-txt entrevista" style="margin-top:6px">${esc(it.text.length > 600 ? it.text.slice(0, 600) + '…' : it.text)}</div></div><div><span class="note">Sem sons por cima da entrevista.</span></div></div>`
-      : `<div class="an-row"><div><div class="an-txt">${esc(it.text)}</div></div>
-          <div class="snd-wrap" data-item="${it.id}">${cellHTML(an, it.id)}</div></div>`).join('');
-    $app.innerHTML = shell('analise', `${S.demo ? '<div class="banner">Demonstração: os dados são fictícios.</div>' : ''}<div class="wrap">
-      <p style="margin:0 0 12px"><a class="back" href="#/analise/${AN.id}">${I.chevL}Todas as cenas</a></p>${head}
-      ${(() => { const b = sc.brief; return b ? `<div class="card an-sc brief" style="margin-bottom:12px"><b style="font-size:13px;letter-spacing:.04em;color:var(--muted)">RESUMO DA CENA (Claude)</b>
-        <textarea id="brief" rows="3" maxlength="700" style="width:100%;margin:8px 0 0;border-radius:12px;border:1px solid var(--line);background:var(--bg);padding:10px 12px;font:inherit;font-size:15px;color:var(--text);resize:vertical" ${S.demo ? 'disabled' : ''}>${esc(b.summary || '')}</textarea>
-        <div class="brief-t">${b.setting ? `<span><b>Lugar e época</b>${esc(b.setting)}</span>` : ''}${b.mood ? `<span><b>Clima</b>${esc(b.mood)}</span>` : ''}${b.layering ? `<span><b>Camadas</b>${esc(b.layering)}</span>` : ''}</div>
-        ${b.palette?.length ? `<p class="note" style="margin:8px 0 0"><b>Fontes de som:</b> ${b.palette.map(esc).join(' · ')}</p>` : ''}
-        <p class="note" style="margin:8px 0 0">O Claude usa isto para sugerir sons e escrever os prompts da ElevenLabs. Podes corrigir o resumo: guarda sozinho.</p></div>` : ''; })()}
-      <div class="card an-sc">
-        <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-end">
-          <label class="field" style="flex:1 1 320px;margin:0">Notas para o Claude sobre esta cena (opcional)
-            <input type="text" id="anote" maxlength="2000" value="${esc((an.notes || {})[String(sc.n)] || '')}" placeholder="Ex.: os polícias NÃO bateram à porta" ${S.demo ? 'disabled' : ''}></label>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button class="btn" id="anclr" ${S.demo || busy || !soundsIn(sc) ? 'disabled' : ''} title="Apagar os sons escritos desta cena">${I.trash}Limpar sons</button>
-            <button class="btn" id="ansug" ${S.demo || busy || !d.claude ? 'disabled' : ''} title="O Claude acrescenta sons sem apagar os que já escreveste">${I.spark}Sugerir sons</button>
-            <a class="btn blue" href="#/estrutura/${AN.id}/${sc.n}">${I.layers}Montar no Esqueleto</a></div></div>
-        <p class="note" style="margin:12px 0 0">Em cada parágrafo escreve um som e carrega em <b>Enter</b> (português ou inglês). Clica num som para o editar; o <b>✕</b> apaga-o.
-          Opcional: <b>@ palavras do texto</b> no fim para escolher onde entra (ex.: <i>porta pesada a fechar @ A sede da Polícia</i>) e <b>música:</b> no início para pedir música. Guarda sozinho.</p>
-        <div class="an-grid" style="margin-top:12px"><div class="an-head">PARÁGRAFOS</div><div class="an-head">SONS A IR BUSCAR À ELEVENLABS</div>${rows}</div></div></div>`);
-    $app.querySelectorAll('.snd-wrap').forEach(w => bindCell(an, w));
-    const br = document.getElementById('brief');
-    if (br) br.onblur = async () => { if (br.value.trim() === (sc.brief?.summary || '').trim()) return;
-      await api(`/api/episodes/${AN.id}/analysis/brief`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scene: sc.n, summary: br.value }) }).catch(showErr); sc.brief = { ...sc.brief, summary: br.value.trim(), edited: true }; };
-    document.getElementById('anclr').onclick = async () => {
-      if (!soundsIn(sc) || !confirm(`Apagar os ${soundsIn(sc)} sons escritos nesta cena? Não se pode desfazer.`)) return;
-      try { await api(`/api/episodes/${AN.id}/analysis/clear`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scene: sc.n }) }); } catch (e) { alert(e.message); return; }
-      loadAnalysis();
-    };
-    document.getElementById('ansug').onclick = async () => {
-      try { await api(`/api/episodes/${AN.id}/analysis/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scene: sc.n, notes: document.getElementById('anote').value }) }); } catch (e) { alert(e.message); return; }
-      loadAnalysis();
-    };
-  }
-  document.getElementById('anep').onchange = e => { location.hash = '#/analise/' + e.target.value + (sc ? '/' + sc.n : ''); };
 }
 
 /* ---------- Perfil: Sonoplastia ou Redação ---------- */
@@ -1222,9 +1067,8 @@ async function notesHome() {
   list = list.filter(inProject);
   const rows = list.filter(e => e.kind === 'review' || e.versions);
   $app.innerHTML = shell('notas', `<div class="wrap"><h1 class="page-t">Notas da Redação</h1>
-    <p class="page-s" style="margin-bottom:24px">Carrega aqui os episódios para a Redação ouvir, com som e música. Eles deixam notas com a hora exata e tu vês tudo aqui.</p>
+    
     <div class="card" style="padding:20px 22px;margin-bottom:24px"><b style="font-size:16px">Carregar episódio para a Redação</b>
-      <p class="note" style="margin:4px 0 12px">Se já existir um episódio com o mesmo nome, o ficheiro entra como nova versão e as notas ficam separadas por versão.</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
         <input type="text" id="rtitle" list="rtitles" placeholder="Nome do episódio (ex.: As Sombras de Duarte Lima, EP 4)" style="height:40px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 12px;font:inherit;color:var(--text);flex:1 1 280px">
         <datalist id="rtitles">${rows.filter(e => e.kind === 'review').map(e => `<option value="${esc(e.title)}"></option>`).join('')}</datalist>
@@ -1252,8 +1096,9 @@ async function notesHome() {
 }
 
 /* ---------- Indicações Sonoplastia: a Redação escreve por cena, a Sonoplastia lê antes de editar ---------- */
-const IN = { id: null, data: null, comp: null, all: false };
-const dirTabs = a => `<div class="dtabs"><a class="${a === 'ind' ? 'on' : ''}" href="#/indicacoes">Indicações Sonoplastia</a><a class="${a === 'rev' ? 'on' : ''}" href="#/direcao">Revisão</a></div>`;
+const IN = { id: null, data: null, comp: null, all: false, poll: null };
+const anRunning = a => a.status === 'a sugerir sons' || a.status === 'a resumir cenas';
+const dirTabs = a => `<div class="dtabs"><a class="${a === 'ind' ? 'on' : ''}" href="#/indicacoes">Indicações de Guião</a><a class="${a === 'rev' ? 'on' : ''}" href="#/direcao">Revisão de Guião</a></div>`;
 const inShell = html => { const r = getRole(); return r.mode === 'direcao' ? dirTop(r) + `<div class="wrap">${dirTabs('ind')}${html}</div>` : shell('indic', `<div class="wrap">${html}</div>`); };
 const jsonOpts = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
@@ -1262,12 +1107,11 @@ async function indicHome() {
   let list; try { list = await api('/api/indications'); } catch { list = []; }
   if (!dir) list = list.filter(inProject);
   $app.innerHTML = inShell(`<h1 class="page-t">Indicações Sonoplastia</h1>
-    <p class="page-s" style="margin-bottom:24px">${dir ? 'Escreve, por cena, o que queres ouvir no som do episódio. A Sonoplastia lê tudo antes de começar a editar.' : 'O que a Redação quer ouvir em cada cena. Lê antes de começares a editar.'}</p>
     <div class="projs" style="margin-top:0">${list.length ? list.map(e => `<a class="card fcard" href="#/indicacoes/${e.id}"><b style="font-size:18px;line-height:1.3">${esc(e.title)}</b>
       <span>${e.total ? `${e.total} ${pl(e.total, 'indicação', 'indicações')}${e.open ? `, <b style="color:var(--warn)">${e.open} por tratar</b>` : ', todas tratadas'}` : (dir ? 'Sem indicações ainda' : 'Sem indicações')}</span></a>`).join('') : '<div class="card empty">Ainda não há episódios com guião.</div>'}</div>`);
 }
 
-async function indicPage(id) { IN.id = id; IN.comp = null; IN.edit = null; IN.all = false; await loadIndic(); }
+async function indicPage(id) { clearTimeout(IN.poll); IN.id = id; IN.comp = null; IN.edit = null; IN.all = false; await loadIndic(); }
 async function loadIndic() {
   try { IN.data = await api(`/api/episodes/${IN.id}/indications`); }
   catch (e) { $app.innerHTML = inShell(`<p class="rv-back"><a class="back" href="#/indicacoes">${I.chevL}Episódios</a></p><div class="card empty">${esc(e.message)}</div>`); return; }
@@ -1282,7 +1126,7 @@ function bindSelect(CATS) {
   const hide = () => document.getElementById('selpop')?.remove();
   const show = () => {
     hide();
-    if (!document.querySelector('.doc') || getRole().mode !== 'direcao') return;
+    if (!document.querySelector('.doc')) return;
     const sel = window.getSelection(); if (!sel || sel.isCollapsed || !sel.rangeCount) return;
     const r = sel.getRangeAt(0);
     const p = (r.commonAncestorContainer.nodeType === 3 ? r.commonAncestorContainer.parentElement : r.commonAncestorContainer)?.closest?.('.doc-l p[data-p]');
@@ -1328,6 +1172,7 @@ addEventListener('scroll', () => { if (nowTick) return; nowTick = true; requestA
 function renderIndic() {
   const d = IN.data, role = getRole(), dir = role.mode === 'direcao', me = dir ? role.name : 'Sonoplastia';
   const script = d.script || [], inds = d.indications || [], total = inds.length, open = inds.filter(i => i.status !== 'feita').length;
+  const an = d.analysis || {}, claudeBusy = anRunning(an);
   const scenes = d.scenes && d.scenes.length ? d.scenes : [{ n: 1, title: 'Guião', from: 0, to: 1e9 }];
   const isHead = x => x.type === 'titulo' && /^[\[(#\s]*(cena|scene)\s*\d+/i.test(x.text);
   const CATS = [['ambiente', 'Ambiente'], ['efeitos', 'Efeitos sonoros'], ['musica', 'Música']];
@@ -1339,10 +1184,10 @@ function renderIndic() {
     ? `<form class="ind-f ind-ed" data-ef="${i.id}"><textarea maxlength="2000" aria-label="${kind === 'text' ? 'Editar indicação' : 'Resposta à Redação'}" placeholder="${kind === 'text' ? '' : 'Responder à Redação…'}">${esc(kind === 'text' ? i.text : (i.reply || ''))}</textarea>
         <div><button class="btn blue" type="submit">Guardar</button><button class="btn" type="button" data-ex>Cancelar</button></div></form>` : '';
   const row = i => {
-    const own = dir && i.author === role.name;
+    const own = dir ? i.author === role.name : true;
     return `<div class="ind-i cat-${catOf(i)} ${i.status === 'feita' ? 'done' : ''}" data-i="${i.id}"><div class="ind-w"><span class="ct cat-${catOf(i)}">${catName(catOf(i))}</span>${dchip(i.author)}${i.status === 'feita' ? '<span class="pill ok">Feita</span>' : ''}</div>
       ${i.orphan ? '<p class="orph">O parágrafo mudou no guião novo. Confirma se a indicação ainda faz sentido.</p>' : ''}${i.quote ? `<p class="qt">“${esc(i.quote)}”</p>` : ''}${ed(i, 'text') || `<p class="t">${esc(i.text)}</p>`}${ed(i, 'reply') || (i.reply ? `<p class="rp"><b>${esc(i.reply_by || 'Sonoplastia')}:</b> ${esc(i.reply)}</p>` : '')}
-      <div class="ac">${dir ? (own ? `<button class="btn" data-edit="${i.id}">Editar</button><button class="btn" data-del="${i.id}" aria-label="Apagar">${I.trash}</button>` : '')
+      <div class="ac">${own ? `<button class="btn" data-edit="${i.id}">Editar</button><button class="btn" data-del="${i.id}" aria-label="Apagar">${I.trash}</button>` : ''}${dir ? ''
         : `<button class="btn ${i.status === 'feita' ? '' : 'blue'}" data-done="${i.id}">${i.status === 'feita' ? 'Reabrir' : I.check + 'Feita'}</button><button class="btn" data-reply="${i.id}">Responder</button>`}</div></div>`;
   };
   /* uma linha = o texto do guião (à esquerda, como no documento) + a caixa das indicações (à direita) */
@@ -1350,7 +1195,7 @@ function renderIndic() {
     const active = IN.comp && IN.comp.scene === sc && IN.comp.item === item ? IN.comp.cat : null;
     return `<div class="doc-r ${cls}" data-sc="${sc}" data-it="${item == null ? '' : item}"><div class="doc-l">${left}</div><div class="doc-s">${CATS.map(([k, lab]) => {
       const m = mine.filter(i => catOf(i) === k);
-      return `<div class="doc-c cat-${k}" data-l="${lab}">${m.map(row).join('')}${dir && active !== k ? `<button class="doc-add" data-add="${sc}:${item == null ? '' : item}:${k}" aria-label="Indicação de ${lab}">+</button>` : ''}</div>`;
+      return `<div class="doc-c cat-${k}" data-l="${lab}">${m.map(row).join('')}${active !== k ? `<button class="doc-add" data-add="${sc}:${item == null ? '' : item}:${k}" aria-label="Indicação de ${lab}">+</button>` : ''}</div>`;
     }).join('')}${comp(sc, item)}</div></div>`;
   };
   /* texto com highlight nas partes que a Redação seleccionou (a frase + a ordem em que aparece, para palavras repetidas) */
@@ -1397,9 +1242,12 @@ function renderIndic() {
   }).join('');
   const y = window.scrollY;
   $app.innerHTML = inShell(`<p class="rv-back" style="margin:0 0 10px"><a class="back" href="#/indicacoes">${I.chevL}Episódios</a></p>
-    <h1 class="page-t" style="margin-top:0">${esc(d.meta.title)}</h1>
-    <p class="page-s" style="margin-bottom:18px">${total ? `${total} ${pl(total, 'indicação', 'indicações')}${open ? `, ${open} por tratar` : ', todas tratadas'}` : (dir ? '' : 'A Redação ainda não deixou indicações.')}</p>
-    ${dir ? `<p class="ind-tip"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg><span><b>Dica:</b> seleciona uma palavra ou frase do guião com o rato (ou o dedo) para a destacar e escolher Ambiente, Efeito sonoro ou Música. Também podes clicar no <b>+</b> ao lado de um parágrafo.</span></p>` : ''}
+    <div class="ep-head" style="margin-bottom:14px"><div><h1 class="page-t" style="margin:0">${esc(d.meta.title)}</h1>
+        <p class="page-s" style="font-size:15px;margin-top:4px">${total ? `${total} ${pl(total, 'indicação', 'indicações')}${open ? `, ${open} por tratar` : ', todas tratadas'}` : 'Seleciona texto no guião ou clica em + para escrever a primeira indicação.'}</p></div>
+      ${dir ? '' : `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn blue" id="claude" ${S.demo || claudeBusy || !d.claude ? 'disabled' : ''} title="${d.claude ? 'O Claude lê o guião e acrescenta indicações de som, sem apagar as que já existem' : 'Falta a chave da Anthropic no servidor'}">${I.spark}${claudeBusy ? 'O Claude está a ler…' : 'Pedir indicações ao Claude'}</button>
+        <a class="btn" href="#/estrutura/${IN.id}">${I.layers}Esqueleto</a></div>`}</div>
+    ${claudeBusy ? `<p class="st-note" style="margin:0 0 12px">${esc(an.status === 'a resumir cenas' ? 'O Claude está a ler o episódio…' : `A sugerir indicações, ${an.done} de ${an.total} cenas…`)}</p>` : ''}
+    ${an.status === 'erro' ? `<div class="errbox" style="margin:0 0 12px">${esc(an.message)}</div>` : ''}${Object.entries(an.errors || {}).map(([n, m]) => `<div class="errbox" style="margin:0 0 12px">Cena ${n}: ${esc(m)}</div>`).join('')}
     <div class="doc"><div class="doc-hd doc-r"><div class="doc-now" aria-live="polite"><span class="hl-c" id="nowc"></span><span class="of" id="nowof"></span></div><div class="doc-s">${CATS.map(c => `<span class="cat-${c[0]}">${c[1]}</span>`).join('')}</div></div>${body}</div>`);
   window.scrollTo(0, y);
   updateNow();
@@ -1421,7 +1269,14 @@ function renderIndic() {
     const set = on => $app.querySelectorAll(`mark[data-hl="${c.dataset.i}"]`).forEach(m => m.classList.toggle('on', on));
     c.onmouseenter = () => set(true); c.onmouseleave = () => set(false);
   });
-  if (dir) bindSelect(CATS);
+  bindSelect(CATS);
+  const cb = document.getElementById('claude');
+  if (cb) cb.onclick = async () => {
+    if (!(await askConfirm({ title: 'Pedir indicações ao Claude?', text: 'O Claude lê o guião e acrescenta indicações de som a cada cena. As que já existem não se apagam.', ok: 'Pedir' }))) return;
+    try { await api(`/api/episodes/${IN.id}/analysis/run`, jsonOpts('POST', { scene: 'all', replace: true })); } catch (e) { alert(e.message); return; }
+    loadIndic();
+  };
+  clearTimeout(IN.poll); if (claudeBusy) IN.poll = setTimeout(loadIndic, 3000);
   $app.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { IN.edit = { id: b.dataset.edit, kind: 'text' }; renderIndic(); });
   $app.querySelectorAll('[data-reply]').forEach(b => b.onclick = () => { IN.edit = { id: b.dataset.reply, kind: 'reply' }; renderIndic(); });
   $app.querySelectorAll('form[data-ef]').forEach(ef => {
@@ -1452,14 +1307,14 @@ async function adminPage() {
       ${u.admin ? '' : `<button class="btn" data-bl="${esc(u.email)}" data-to="${u.blocked ? 0 : 1}">${u.blocked ? 'Desbloquear' : 'Bloquear'}</button>`}</div>`;
   $app.innerHTML = `<div class="top"><div class="top-in"><a class="logo" href="#/" style="padding:0"><i>${I.logo}</i><span style="font-size:15px">Podcast Plus <em style="display:inline;margin-left:4px">Administração</em></span></a><div></div><div class="top-actions"><a href="#/" style="font-size:13px">Voltar</a></div></div></div>
   <div class="wrap"><h1 class="page-t">Utilizadores</h1>
-    <p class="page-s">Quem já entrou com uma conta @${esc(d?.domain || 'observador.pt')}. Uma conta bloqueada perde o acesso de imediato e não consegue voltar a entrar.</p>
+    
     ${d ? `<div class="adm-l">${d.users.map(row).join('') || '<div class="card empty">Ainda ninguém entrou.</div>'}</div>` : '<div class="card empty">Não consegui carregar os utilizadores.</div>'}
     <p class="section-t" style="margin-top:28px">Episódios apagados</p>
     <p class="note" style="margin:0 0 10px">Ficam ${tr?.days || 30} dias. Restaurar repõe o guião, as indicações, as notas e os sons escritos; a gravação e os sons gerados não se guardam (a gravação volta a carregar-se no episódio).</p>
     <div class="adm-l">${tr && tr.items.length ? tr.items.map(t => `<div class="card adm-r"><div><b>${esc(t.title)}</b><small>Apagado a ${new Date(t.deleted * 1000).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${t.indications} indicações${t.notes ? `, ${t.notes} notas` : ''} · restam ${t.days_left} dias</small></div><span style="display:flex;gap:8px"><button class="btn blue" data-restore="${esc(t.name)}">Restaurar</button><button class="btn" data-trashdel="${esc(t.name)}" aria-label="Apagar definitivamente">${I.trash}</button></span></div>`).join('') : '<div class="card empty">Não há episódios apagados.</div>'}</div>
     <p class="section-t" style="margin-top:28px">Serviços</p>
     <div class="card adm-r"><div><b>Claude e ElevenLabs</b><small id="hres">Faz uma chamada mínima ao Claude e à ElevenLabs (um efeito de 0,5 s) para confirmar que as chaves funcionam, qual o modelo de efeitos em uso e os créditos que restam.</small></div><button class="btn" id="hchk">Verificar</button></div>
-    <p class="note" style="margin-top:16px">Os administradores definem-se no Render, na variável <b>ADMIN_EMAILS</b> (emails separados por vírgula).</p></div>`;
+</div>`;
   $app.querySelectorAll('[data-restore]').forEach(b => b.onclick = async () => {
     try { await api('/api/admin/trash/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: b.dataset.restore }) }); S.list = null; adminPage(); }
     catch (e) { alert(e.message); }
@@ -1499,7 +1354,7 @@ async function espacoPage() {
         <button class="btn" data-delep="${e.id}" data-kind="${e.kind}" aria-label="Apagar o episódio ${esc(e.title)}">${I.trash}Apagar episódio</button></div></div>`;
   $app.innerHTML = shell('espaco', `${S.demo ? '<div class="banner">Demonstração: os dados são fictícios.</div>' : ''}<div class="wrap">
     <h1 class="page-t" style="margin-top:0">Espaço do servidor</h1>
-    <p class="page-s" style="margin-bottom:20px">O que ocupa o disco. Para apagar, mantém o botão premido.</p>
+    
     <div class="card esp-disk ${low ? 'low' : ''}"><div class="esp-bar"><i style="width:${Math.min(100, used).toFixed(1)}%"></i></div>
       <p><b>${fmtMB(d.livre_mb)} livres</b> de ${fmtMB(d.total_mb)}${low ? ' · quase cheio: sem espaço o AAF e os uploads falham' : ''}</p></div>
     <p class="section-t" style="margin-top:24px">Episódios, do maior para o mais pequeno</p>
@@ -1523,7 +1378,7 @@ function holdDelete(el, run, msg, ms = 1300) {
 
 /* ---------- Revisão: player com notas na timeline ---------- */
 const REEL_SVG = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="49" fill="#dfebf8"/><g fill="none" stroke="#0e2238" stroke-width="13" stroke-linecap="round"><path d="M50 18 A32 32 0 0 1 77 34"/><path d="M80 62 A32 32 0 0 1 56 81"/><path d="M26 71 A32 32 0 0 1 23 38"/></g><circle cx="50" cy="50" r="17" fill="#0e2238"/><path d="M46 43 L58 50 L46 57 Z" fill="#f4f8fc"/></svg>';
-const DCOL = { Miguel: '#d9822b', Sara: '#c2477a', 'Tânia': '#2f8f6b', 'João': '#3b6fd1', Raquel: '#7a52c7' };
+const DCOL = { Claude: '#5b3fd1', Sonoplastia: '#06131f', Miguel: '#d9822b', Sara: '#c2477a', 'Tânia': '#2f8f6b', 'João': '#3b6fd1', Raquel: '#7a52c7' };
 const dchip = n => `<span class="dchip" style="background:${dcol(n)}">${esc(n || 'Redação')}</span>`;
 const sceneAt = (ver, t) => (ver.scenes || []).filter(x => x.start <= t + 0.05).pop() || null;
 const sceneTag = (ver, t) => { const sc = sceneAt(ver, t); return sc ? `<span class="scn">Cena ${sc.n}</span>` : ''; };
@@ -1784,7 +1639,7 @@ async function maestroPage(wanted, scene) {
   try { S.list = await api('/api/episodes'); } catch { S.list = []; }
   S.list = S.list.filter(inProject);
   if (!S.list.length) {
-    $app.innerHTML = shell('maestro', `<div class="wrap"><h1 class="page-t">Maestro</h1><p class="page-s" style="margin-bottom:32px">Músicas e stems para cada cena.</p>
+    $app.innerHTML = shell('estrutura', `<div class="wrap"><h1 class="page-t">Maestro</h1>
       <div class="card empty">Ainda não há episódios. Carrega a gravação e o guião no <a href="#/autotake">AutoTake</a> primeiro.</div></div>`);
     return;
   }
@@ -1796,7 +1651,7 @@ async function maestroPage(wanted, scene) {
 async function loadMaestro() {
   clearTimeout(MA.poll);
   try { MA.data = await api(`/api/episodes/${MA.id}/maestro`); }
-  catch (e) { $app.innerHTML = shell('maestro', `<div class="wrap"><div class="errbox">${esc(e.message)}</div></div>`); return; }
+  catch (e) { $app.innerHTML = shell('estrutura', `<div class="wrap"><div class="errbox">${esc(e.message)}</div></div>`); return; }
   const running = maBusy(MA.data.maestro), a = document.activeElement;
   const typing = a && a.matches && a.matches('textarea, input[type=number], input[type=text]');
   if (!typing || (MA.wasRunning && !running)) renderMaestro();
@@ -1825,7 +1680,7 @@ function renderMaestro() {
       ${mo.status === 'erro' ? `<div class="errbox" style="margin:0 0 16px">${esc(mo.message)}</div>` : ''}`;
 
   if (!sc) {
-    $app.innerHTML = shell('maestro', `${S.demo ? '<div class="banner">Demonstração: os dados são fictícios.</div>' : ''}<div class="wrap">${head}
+    $app.innerHTML = shell('estrutura', `${S.demo ? '<div class="banner">Demonstração: os dados são fictícios.</div>' : ''}<div class="wrap">${head}
       <div class="projs" style="margin-top:0">${scenes.map(s => { const ps = piecesOf(s.n), g = ps.filter(p => p.state === 'gerado').length; return `
         <a class="card fcard" href="#/maestro/${MA.id}/${s.n}"><b style="font-size:13px;color:var(--muted);letter-spacing:.04em">CENA ${s.n}</b>
           <b style="font-size:17px;line-height:1.3">${esc(scLabel(s))}</b>
@@ -1866,7 +1721,7 @@ function renderMaestro() {
         ${p.state === 'gerado' ? `<a class="btn" href="/api/episodes/${MA.id}/maestro/pieces/${p.id}/audio" download>${I.dl}Descarregar</a>
           <button class="btn" data-stems="${p.id}" ${S.demo || busy ? 'disabled' : ''} title="Separa a música em stems (bateria, baixo, outros…) na ElevenLabs">Separar stems</button>
           ${p.stems ? `<a class="btn" href="/api/episodes/${MA.id}/maestro/pieces/${p.id}/stems.zip">${I.dl}Stems (zip)</a>` : ''}` : ''}</div></div>`;
-    $app.innerHTML = shell('maestro', `${S.demo ? '<div class="banner">Demonstração: os dados são fictícios.</div>' : ''}<div class="wrap">
+    $app.innerHTML = shell('estrutura', `${S.demo ? '<div class="banner">Demonstração: os dados são fictícios.</div>' : ''}<div class="wrap">
       <p style="margin:0 0 12px"><a class="back" href="#/maestro/${MA.id}">${I.chevL}Todas as cenas</a></p>${head}
       <div class="card an-sc">
         <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-end">
@@ -1877,7 +1732,7 @@ function renderMaestro() {
             <button class="btn" id="magen" ${S.demo || busy || !d.eleven || !ps.some(p => p.state === 'novo' || p.state === 'erro') ? 'disabled' : ''}>${I.music}Gerar tudo</button>
             <button class="btn blue" id="masend" ${S.demo || busy || !ps.some(p => p.state === 'gerado') ? 'disabled' : ''} title="Põe as músicas geradas desta cena na timeline do Esqueleto">${I.layers}Montar no Esqueleto</button></div></div>
         ${info.direction ? `<p style="margin:14px 0 0"><b style="font-size:12px;color:var(--muted);letter-spacing:.04em">ARCO MUSICAL</b><br>${esc(info.direction)}</p>` : ''}
-        <p class="note" style="margin:10px 0 0">Depois de gerar, as músicas entram sozinhas na timeline do Esqueleto. Para músicas que já tinhas geradas, usa <b>Montar no Esqueleto</b>: as camas vão para a faixa <b>Música</b> e os stems, stingers e transições para a <b>Música 2</b>, no parágrafo escolhido.</p>
+        <p class="note" hidden style="margin:10px 0 0">Depois de gerar, as músicas entram sozinhas na timeline do Esqueleto. Para músicas que já tinhas geradas, usa <b>Montar no Esqueleto</b>: as camas vão para a faixa <b>Música</b> e os stems, stingers e transições para a <b>Música 2</b>, no parágrafo escolhido.</p>
       </div>
       ${ps.length ? ps.map(card).join('') : `<div class="card empty" style="margin-top:14px">Esta cena ainda não tem músicas. Carrega em <b>Planear com o Claude</b>, ou acrescenta uma à mão abaixo.</div>`}
       <div class="card mp"><b>Acrescentar uma música</b>
@@ -2008,7 +1863,7 @@ function renderStructure() {
     : st.batch > 0 ? `A criar todas as cenas (faltam ${st.batch}): a preparar a cena ${st.scene}…`
     : st.status === 'a planear' ? `A ler o guião da cena ${st.scene}…`
     : st.status === 'a gerar' ? `A gerar sons da cena ${st.scene}, ${st.done} de ${st.total}…`
-    : scene ? (mySc ? `${sceneClips(scene.n).filter(c => c.state === 'gerado').length} de ${mySc} sons gerados nesta cena` : `${scene.title} ainda não tem sound design. Carrega em Create.`)
+    : scene ? (mySc ? `${sceneClips(scene.n).filter(c => c.state === 'gerado').length} de ${mySc} sons gerados nesta cena` : `${scene.title} ainda não tem sons. Carrega em Sonorizar.`)
     : `${n} sons em ${tl.scenes.filter(x => sceneClips(x.n).length).length} de ${tl.scenes.length} cenas`;
   const info = scene ? `${scene.title}${scene.subtitle ? ' · ' + scene.subtitle : ''}, blocos ${scene.blocks[0]} a ${scene.blocks[scene.blocks.length - 1]}, ${clock(scene.start)} a ${clock(scene.end)}` : '';
 
@@ -2022,23 +1877,20 @@ function renderStructure() {
             <option value="aaf-24-le">AAF embebido 24-bit (WAV)</option><option value="aaf-16-le">AAF embebido 16-bit (WAV)</option><option value="aaf-16-be">AAF embebido 16-bit (AIFF)</option>
             <option value="bwf-24-le">Só ficheiros BWF</option></select>
           <button class="btn" id="expaaf" ${S.demo || !tl.blocks.length ? 'disabled' : ''} title="Para o Pro Tools: narração já cortada (um clip por take)${n ? ' e uma faixa por tipo de som' : ', sem sons ainda'}${scene ? ' (' + scene.title + ')' : ' (episódio todo)'}">${I.dl}Exportar AAF</button>
-          <button class="btn" id="createall" ${S.demo || busy || d.missing.length ? 'disabled' : ''}>${I.spark}Create todas as cenas</button>
+          <button class="btn" id="createall" ${S.demo || busy || d.missing.length ? 'disabled' : ''}>${I.spark}Sonorizar todas as cenas</button>
+          <a class="btn" href="#/maestro/${ST.id}">${I.music}Música</a>
           <button class="btn" id="clear" ${S.demo || busy || !(scene ? sceneClips(scene.n).length : n) ? 'disabled' : ''} title="Apagar todos os sons ${scene ? 'desta cena' : 'do episódio'}">${I.trash}${scene ? 'Limpar cena' : 'Limpar tudo'}</button>
-          ${scene ? `<button class="btn blue" id="create" ${S.demo || busy || d.missing.length ? 'disabled' : ''}>${I.spark}${busy ? 'A criar…' : `Create · ${esc(scene.title)}`}</button>` : ''}
+          ${scene ? `<button class="btn blue" id="create" ${S.demo || busy || d.missing.length ? 'disabled' : ''}>${I.spark}${busy ? 'A sonorizar…' : 'Sonorizar cena'}</button>` : ''}
         </div></div>
       ${st.status === 'erro' ? `<div class="errbox" style="margin:0 0 16px">${esc(st.message)}</div>` : ''}
       <div class="scn-bar">${chips}</div>
       ${st.note ? `<div class="errbox" style="margin:0 0 16px">${esc(st.note)}</div>` : ''}
       ${scene && d.has_analysis ? (() => {
         const n = String(scene.n), mine = sceneClips(scene.n).length, planned = d.planned[n] || 0, stale = mine && st.sigs && st.sigs[n] && st.sigs[n] !== d.sigs[n];
-        const link = `<a href="#/analise/${ST.id}/${scene.n}">Ver e editar os sons desta cena na Análise de Guião</a>`;
-        return !mine && planned ? `<p class="st-note" style="margin:0 0 12px">Esta cena tem ${planned} sons escritos na Análise de Guião. Carrega em <b>Create</b> para a montar. ${link}</p>`
-          : stale ? `<div class="errbox" style="margin:0 0 12px">A Análise de Guião mudou desde que montaste esta cena. Carrega em <b>Create</b> para a atualizar. ${link}</div>`
-          : `<p class="st-note" style="margin:0 0 12px">${link}</p>`;
+        const link = `<a href="#/indicacoes/${ST.id}">Indicações de Guião</a>`;
+        return !planned && !mine ? `<p class="st-note" style="margin:0 0 12px">Esta cena ainda não tem indicações. ${link}</p>`
+          : stale ? `<div class="errbox" style="margin:0 0 12px">As indicações desta cena mudaram. Carrega em <b>Sonorizar cena</b> para atualizar os sons. ${link}</div>` : '';
       })() : ''}
-      ${st.mood && st.planner === 'claude' ? `<p class="st-note" style="margin:0 0 12px">Direção sonora (Claude): ${esc(st.mood)}</p>` : ''}
-      ${scene ? `<label class="field" style="margin:0 0 16px">Notas para o Claude sobre esta cena (opcional)
-        <input type="text" id="snote" maxlength="2000" value="${esc(ST.draft[scene.n] ?? ((st.notes || {})[String(scene.n)] || ''))}" placeholder="Ex.: os polícias NÃO bateram à porta; a cena passa-se de noite" ${S.demo ? 'disabled' : ''}></label>` : ''}
       <div class="card tl">
         <div class="tl-bar"><button class="play" id="tplay" aria-label="Ouvir" ${S.demo ? 'disabled' : ''}>${ST.playing ? I.stop : I.play}</button>
           <span class="tl-time" id="ttime">${fmtT(ST.t)}</span><span class="st-note">${esc(info)}</span><span style="flex:1"></span><span class="st-note" id="stnote">${esc(status)}</span>
@@ -2331,8 +2183,8 @@ async function createAll() {
   const d = ST.data, scenes = d.timeline.scenes, missing = scenes.filter(x => !d.structure.clips.some(c => c.scene === x.n));
   const target = missing.length ? missing : scenes, planned = target.reduce((a, x) => a + ((d.planned || {})[String(x.n)] || 0), 0);
   const what = missing.length ? `${missing.length} cena(s) sem sons` : 'todas as cenas (substitui os sons que já existem)';
-  if (!await askConfirm({ title: 'Tem a certeza?', ok: 'Criar todas as cenas',
-    text: `Vais criar o sound design de <b>${what}</b>${planned ? `, cerca de ${planned} sons` : ''}.<br>Gasta créditos da ElevenLabs e pode demorar alguns minutos.` })) return;
+  if (!await askConfirm({ title: 'Tem a certeza?', ok: 'Sonorizar todas as cenas',
+    text: `Vais sonorizar <b>${what}</b>${planned ? `, cerca de ${planned} sons` : ''}, a partir das Indicações de Guião.<br>Gasta créditos da ElevenLabs e pode demorar alguns minutos.` })) return;
   stopStructure(true);
   try { await api(`/api/episodes/${ST.id}/structure/create`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scene: 'all', missing_only: missing.length > 0 }) }); } catch (e) { alert(e.message); return; }
   ST.sel = null; loadStructure();
@@ -2340,7 +2192,7 @@ async function createAll() {
 
 async function createStructure() {
   const sc = ST.data.timeline.scenes.find(x => x.n === ST.scene); if (!sc) return;
-  if (ST.data.structure.clips.some(c => c.scene === sc.n) && !confirm(`Isto substitui os sons da ${sc.title} e gasta créditos da ElevenLabs (efeitos e música de fundo). Continuar?`)) return;
+  if (ST.data.structure.clips.some(c => c.scene === sc.n) && !confirm(`Isto substitui os sons da ${sc.title} e gasta créditos da ElevenLabs. Continuar?`)) return;
   stopStructure(true);
   try { await api(`/api/episodes/${ST.id}/structure/create`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scene: sc.n, notes: (document.getElementById('snote') || {}).value || '' }) }); } catch (e) { alert(e.message); return; }
   ST.sel = null; loadStructure();
@@ -2427,10 +2279,7 @@ async function home() {
 
   $app.innerHTML = shell('autotake', topbar({ left: brand }) + `
   <div class="wrap">
-    <div class="intro">
-      <h1>AutoTake</h1>
-      <p>Carrega a gravação completa e o guião. O AutoTake encontra todas as tentativas de cada parágrafo, escolhe o último take completo e deixa-te ouvir e trocar antes de exportar.</p>
-    </div>
+    <div class="intro"><h1>AutoTake</h1></div>
     <div class="grid2">
       <div><p class="section-t">Episódios</p><div class="card eps">${rows}</div></div>
       <form class="card new" id="newForm">
@@ -2442,7 +2291,7 @@ async function home() {
           <input type="file" name="script" accept=".docx,.txt,.md,.pdf" required aria-label="Guião"></div>
         <div class="bar" hidden id="bar"><i></i></div>
         <button class="primary" id="go">Processar</button>
-        <p class="note" id="formNote">Cada parágrafo do guião é um bloco. Indicações entre parênteses retos são ignoradas.</p>
+        <p class="note" id="formNote"></p>
       </form>
     </div>
   </div>`);

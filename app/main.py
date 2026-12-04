@@ -554,8 +554,8 @@ def run_structure(d: Path, scene: int) -> None:
         asc = next((x for x in an["scenes"] if x["n"] == scene), None)
         cues, skipped = analysis_tools.cues_for_scene(an, scene, tl, ANTHROPIC_KEY)
         if not cues:
-            raise RuntimeError("Esta cena não tem sons escritos na Análise de Guião. Escreve (ou pede ao Claude para sugerir) "
-                               "os sons de cada parágrafo e volta a carregar em Create.")
+            raise RuntimeError("Esta cena não tem indicações de guião. Escreve indicações (ou pede ao Claude) em Indicações de Guião "
+                               "e volta a carregar em Sonorizar.")
         planner, mood, reading = "analysis", asc["title"] if asc else "", []
         sig = analysis_tools.lines_sig(an, asc)
         note = f"{skipped} linhas de som não entraram: o parágrafo não tem take do narrador." if skipped else ""
@@ -1224,7 +1224,74 @@ def analysis_path(d: Path) -> Path:
     return d / "analysis.json"
 
 
+def _line_of(i: dict) -> str:
+    """Uma indicação → uma linha de som (a que a Estrutura Plus entende): 'música: …', 'ambiente: …' ou 'efeito @ frase do guião'."""
+    t = re.sub(r"\s+", " ", i.get("text", "")).strip()
+    if i.get("cat") == "musica":
+        return "música: " + t
+    if i.get("cat") == "ambiente":
+        return "ambiente: " + t
+    q = re.sub(r"\s+", " ", i.get("quote", "")).strip()
+    return t + (f" @ {q}" if q else "")
+
+
+def _derive_lines(d: Path, an: dict) -> dict:
+    """As indicações de guião (da Redação, da Sonoplastia e do Claude) → linhas de som por parágrafo de narração."""
+    items = {it["id"]: it for it in an.get("items", [])}
+    out: dict[str, list[str]] = {}
+    for i in sorted(read_indic(d)["items"], key=lambda x: x.get("created", 0)):
+        sc = next((s for s in an.get("scenes", []) if s["n"] == i.get("scene")), None)
+        if not sc:
+            continue
+        nar = [k for k in range(sc["from"], sc["to"] + 1) if items.get(k, {}).get("type") == "narracao"]
+        if not nar:
+            continue
+        it = i.get("item")
+        if it not in nar:
+            before = [k for k in nar if isinstance(it, int) and k <= it]
+            it = before[-1] if before else nar[0]
+        out.setdefault(str(it), []).append(_line_of(i))
+    return {k: "\n".join(v) for k, v in out.items()}
+
+
+def _migrate_lines(d: Path, an: dict) -> None:
+    """Os sons escritos na antiga Análise de Guião passam a ser indicações (uma vez só)."""
+    if not (an.get("lines") or {}):
+        return
+    with _lock:
+        cur = read_json(analysis_path(d)) or {}
+        lines = cur.get("lines") or {}
+        if not lines:
+            return
+        ind = read_indic(d)
+        items = {it["id"]: it for it in cur.get("items", [])}
+        for iid, txt in lines.items():
+            sc = next((s for s in cur.get("scenes", []) if s["from"] <= int(iid) <= s["to"]), None)
+            if not sc:
+                continue
+            for l in analysis_tools.parse_lines(txt):
+                n = ind.get("next", 1)
+                ind["next"] = n + 1
+                it = {"id": f"i{n}", "scene": sc["n"], "item": int(iid), "cat": {"music": "musica", "ambience": "ambiente"}.get(l["kind"], "efeitos"),
+                      "text": l["text"], "author": "Sonoplastia", "created": time.time() + n / 1000, "status": "aberta", "reply": ""}
+                if l["anchor"]:
+                    it.update(quote=l["anchor"], occ=0, part=0)
+                ind["items"].append(it)
+        write_json(indic_path(d), ind)
+        cur["lines"] = {}
+        write_json(analysis_path(d), cur)
+
+
 def load_analysis(d: Path) -> dict:
+    """Cenas e parágrafos do guião com as linhas de som vindas das indicações de guião."""
+    an = _load_analysis_raw(d)
+    _migrate_lines(d, an)
+    an = dict(_load_analysis_raw(d))
+    an["lines"] = _derive_lines(d, an)
+    return an
+
+
+def _load_analysis_raw(d: Path) -> dict:
     """Cenas e parágrafos do guião, sempre prontos (sem Claude). Migra análises antigas."""
     with _lock:
         an = read_json(analysis_path(d))
@@ -1245,7 +1312,7 @@ def load_analysis(d: Path) -> dict:
 
 
 def update_analysis(d: Path, fn) -> None:
-    load_analysis(d)
+    _load_analysis_raw(d)
     with _lock:
         an = read_json(analysis_path(d))
         fn(an)
@@ -1296,23 +1363,33 @@ def run_suggest(d: Path, todo: list[int], notes: dict) -> None:
         update_analysis(d, lambda an: an.update(status="a sugerir sons", message="", done=0, total=len(todo), errors={}))
 
         def work(n):
-            an = read_json(analysis_path(d))
+            an = load_analysis(d)
             try:
                 got = analysis_tools.suggest_scene(an, n, ANTHROPIC_KEY, guide, notes.get(str(n), ""))
                 err = ""
             except Exception as e:
                 traceback.print_exc()
                 got, err = None, str(e)
+            if got is not None:                              # as sugestões do Claude entram como indicações (autor "Claude")
+                norm = lambda t: re.sub(r"\s+", " ", t).strip().lower()
+
+                def add(ind):
+                    seen = {(i.get("item"), norm(i.get("text", ""))) for i in ind["items"] if i.get("scene") == n}
+                    for iid, text in got.items():
+                        for l in analysis_tools.parse_lines(text):
+                            if (iid, norm(l["text"])) in seen:
+                                continue
+                            k = ind.get("next", 1)
+                            ind["next"] = k + 1
+                            it = {"id": f"i{k}", "scene": n, "item": iid, "text": l["text"], "author": "Claude", "created": time.time() + k / 1000,
+                                  "cat": {"music": "musica", "ambience": "ambiente"}.get(l["kind"], "efeitos"), "status": "aberta", "reply": ""}
+                            if l["anchor"]:
+                                it.update(quote=l["anchor"], occ=0, part=0)
+                            ind["items"].append(it)
+                update_indic(d, add)
 
             def apply(a):
-                sc = next(x for x in a["scenes"] if x["n"] == n)
-                if got is not None:
-                    norm = lambda t: re.sub(r"\s+", " ", t).strip().lower()
-                    for iid, text in got.items():          # acrescenta, sem apagar nem repetir o que já lá está
-                        old = [l for l in a["lines"].get(str(iid), "").splitlines() if l.strip()]
-                        seen = {norm(l) for l in old}
-                        a["lines"][str(iid)] = "\n".join(old + [l for l in text.splitlines() if l.strip() and norm(l) not in seen])
-                else:
+                if got is None:
                     a.setdefault("errors", {})[str(n)] = err
                 a["done"] += 1
             update_analysis(d, apply)
@@ -1410,7 +1487,7 @@ def suggest_endpoint(eid: str, body: dict = Body(default={})):
         if not any(s["n"] == todo[0] for s in an["scenes"]):
             raise HTTPException(400, "Cena não encontrada")
     if not todo:
-        raise HTTPException(400, "Todas as cenas já têm sons escritos")
+        raise HTTPException(400, "Todas as cenas já têm indicações")
     notes = dict(an.get("notes") or {})
     if body.get("scene") != "all" and "notes" in body:
         notes[str(todo[0])] = str(body["notes"])[:2000]
@@ -2134,7 +2211,8 @@ def get_indications(eid: str):
     if not meta.get("script_file"):
         raise HTTPException(400, "Este episódio não tem guião")
     an = load_analysis(d)
-    return {"meta": meta, "directors": members(), "scenes": an.get("scenes", []), "script": an.get("items", []), "indications": read_indic(d)["items"]}
+    return {"meta": meta, "directors": members(), "scenes": an.get("scenes", []), "script": an.get("items", []), "indications": read_indic(d)["items"],
+            "analysis": {k: an.get(k) for k in ("status", "message", "done", "total", "errors")}, "claude": bool(ANTHROPIC_KEY)}
 
 
 @app.post("/api/episodes/{eid}/indications")

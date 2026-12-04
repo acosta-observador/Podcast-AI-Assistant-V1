@@ -17,6 +17,7 @@ from .script_parser import SCENE_RE, classify_items
 read_items = classify_items
 VISIBLE = ("narracao", "entrevista")      # o resto (títulos, avisos, notas da equipa) não interessa para o som
 MUSIC_PREFIX = re.compile(r"^(m[úu]sica|music)\s*:\s*", re.I)
+AMB_PREFIX = re.compile(r"^(ambiente|ambience)\s*:\s*", re.I)
 
 
 # ---------- itens e cenas ----------
@@ -132,6 +133,8 @@ def parse_lines(text: str) -> list[dict]:
         kind = "sfx"
         if MUSIC_PREFIX.match(s):
             kind, s = "music", MUSIC_PREFIX.sub("", s).strip()
+        elif AMB_PREFIX.match(s):
+            kind, s = "ambience", AMB_PREFIX.sub("", s).strip()
         body, _, anchor = s.partition("@")
         if body.strip():
             out.append({"text": body.strip()[:300], "anchor": anchor.strip()[:120], "kind": kind})
@@ -345,13 +348,17 @@ Evita descrições vagas e aborrecidas como "drone", "pulse", "dark ambient" soz
 Sem nomes de artistas. Instrumental. Tem de funcionar como cama discreta sob uma voz. "duration": 20 a 60.
  Exemplo: "soft ticking percussion, ominous harmony for a detective TV show, mysterious, a gentle dark electric guitar in the distance"
 
+AMBIENTE (pedidos que começam por "ambiente"): um som contínuo e estável do lugar, sem eventos que se destaquem (nada de buzinas ou
+vozes nítidas), com a fonte, o espaço e a distância (ex.: distant night traffic through a closed window, faint electric hum, quiet room tone).
+15 a 35 palavras, "duration": 20 a 30.
+
 Responde APENAS com JSON: {"items": [{"prompt": "...", "label": "...", "duration": n}]}"""
 
 
 def normalize_lines(lines: list[dict], key: str | None, context: str = "") -> list[dict]:
     """Linhas de som → prompts ricos em inglês (um pedido ao Claude para a cena toda, com o resumo da cena como contexto)."""
     fallback = [{"prompt": l["text"], "label": " ".join(l["text"].split()[:3]),
-                 "duration": 20.0 if l["kind"] == "music" else 3.0} for l in lines]
+                 "duration": 20.0 if l["kind"] == "music" else 25.0 if l["kind"] == "ambience" else 3.0} for l in lines]
     if not key or not lines:
         return fallback
     try:
@@ -359,14 +366,14 @@ def normalize_lines(lines: list[dict], key: str | None, context: str = "") -> li
         rows = []
         for i, l in enumerate(lines):
             tag = ""
-            if l.get("anchor") and l["kind"] != "music":
+            if l.get("anchor") and l["kind"] == "sfx":
                 k = (l.get("para", "")[:60], l["anchor"].lower())
                 if k in seen:
                     tag = f" (camada do mesmo momento que o {seen[k]})"
                 else:
                     seen[k] = i + 1
             para = f"\n   parágrafo: {l['para'][:260]}" if l.get("para") else ""
-            rows.append(f"{i + 1}. {'música: ' if l['kind'] == 'music' else ''}{l['text']}{tag}{para}")
+            rows.append(f"{i + 1}. {'música: ' if l['kind'] == 'music' else 'ambiente: ' if l['kind'] == 'ambience' else ''}{l['text']}{tag}{para}")
         req = (f"CONTEXTO DA CENA:\n{context}\n\n" if context.strip() else "") + "PEDIDOS:\n" + "\n".join(rows)
         data = _call(NORMALIZE_SYSTEM, req, key, 8000, timeout=180, model=sd.ANTHROPIC_MODEL)
         items = data.get("items", [])
@@ -412,6 +419,13 @@ def cues_for_scene(an: dict, n: int, tl: dict, key: str | None) -> tuple[list[di
             if i >= 0:
                 start = b["start"] + blen * i / max(1, len(text)) - 0.3
         start = max(b["start"], min(b["end"] - 0.4, start))
+        if l["kind"] == "ambience":
+            a0 = b["start"]
+            dur = max(8.0, min(30.0, tsc["end"] - a0, max(20.0, nm["duration"])))
+            cues.append({"kind": "ambience", "label": nm["label"] or "Ambiente", "prompt": nm["prompt"], "block": blk,
+                         "start": round(a0, 2), "dur": round(dur, 2), "gain": sd.DEFAULT_GAIN["ambience"],
+                         "desc": l["text"], "anchor": l["anchor"]})
+            continue
         if l["kind"] == "music":
             dur = max(10.0, min(120.0, tsc["end"] - start, max(30.0, nm["duration"])))
             cues.append({"kind": "music", "label": nm["label"] or "Música", "prompt": nm["prompt"], "block": blk,
