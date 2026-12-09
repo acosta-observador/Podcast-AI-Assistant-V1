@@ -2579,6 +2579,46 @@ def version_audio(eid: str, vid: str):
     return FileResponse(p, media_type="audio/mpeg")
 
 
+@app.get("/api/episodes/{eid}/review/versions/{vid}/peaks")
+def version_peaks(eid: str, vid: str):
+    """Forma de onda de alta resolução (para o zoom do player): cerca de 4 pontos por segundo, guardada em ficheiro."""
+    if not re.fullmatch(r"v\d+", vid):
+        raise HTTPException(404)
+    d = ep_dir(eid)
+    p = d / "review" / f"{vid}.mp3"
+    if not p.exists():
+        raise HTTPException(404, "Versão ainda não está pronta")
+    cache = d / "review" / f"{vid}.peaks-hi.json"
+    if cache.exists():
+        return read_json(cache)
+    dur = audio_tools.probe(p)["duration"]
+    n = int(max(480, min(9000, dur * 4)))
+    pk = _safe_peaks(p, n)
+    out = {"n": len(pk), "peaks": pk}
+    if pk:
+        write_json(cache, out)
+    return out
+
+
+@app.get("/api/episodes/{eid}/review/script")
+def review_script(eid: str):
+    """O guião do episódio de revisão (do episódio do AutoTake ligado), com a hora aproximada de cada parágrafo, para ler ao lado das notas."""
+    d = ep_dir(eid)
+    src = _scenes_source(d)
+    if not src or not read_json(src / "meta.json", {}).get("script_file"):
+        return {"available": False, "items": [], "scenes": []}
+    result = read_json(src / "result.json")
+    an = load_analysis(src)
+    analysis_tools.link_blocks(an["items"], result["blocks"])
+    tl = sounddesign.timeline(result, read_json(src / "selections.json", {}), scenes_of(src, result))
+    start = {b["block"]: b["start"] for b in tl["blocks"]}
+    items = [{"id": it["id"], "type": it["type"], "text": it["text"], "speaker": it.get("speaker") or "",
+              "t": round(start[it["block"]], 2) if it.get("block") in start else None}
+             for it in an["items"] if it["type"] in ("narracao", "entrevista")]
+    return {"available": True, "items": items, "scenes": [{"n": sc["n"], "title": sc["title"], "start": sc["start"], "from": a["from"]}
+                                                            for sc in tl["scenes"] for a in an["scenes"] if a["n"] == sc["n"]]}
+
+
 @app.put("/api/episodes/{eid}/review/versions/{vid}/scenes")
 def put_version_scenes(eid: str, vid: str, body: dict):
     d = ep_dir(eid)

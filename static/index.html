@@ -276,11 +276,10 @@ a.btn{text-decoration:none}
   .tape{--pad:34px;margin:0 auto;max-width:1120px;border-radius:34px;padding:34px;min-height:0}
   .tape.cols{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:0 40px;align-items:start}
   .tape:not(.cols) .tape-notes{margin-top:22px!important}
-  .tape:not(.cols) .tape-main,.tape:not(.cols) .tape-side{max-width:560px;margin-left:auto;margin-right:auto}
+  .tape:not(.cols) :is(.tape-title,.tape-dock,.tape-body){max-width:560px;margin-left:auto;margin-right:auto}
   .tape-title h1{font-size:44px!important}
   .tape-hint{display:block}
-  .tape.cols .tape-side{position:sticky;top:20px;max-height:calc(100vh - 40px);display:flex;flex-direction:column}
-  .tape-notes{margin:0!important;overflow:auto}
+    .tape-notes{margin:0!important;overflow:auto}
   .tape-sheet{left:50%!important;right:auto!important;width:min(560px,94vw);margin-left:calc(min(560px,94vw) / -2);border-radius:24px 24px 0 0}
   .tape-ver{max-width:200px}
   .tape-wave{height:128px;margin-left:0!important;margin-right:0!important}
@@ -572,6 +571,7 @@ body{letter-spacing:-.015em}
   .rv-wrap.dir .rv-back{margin:0 0 4px!important;font-size:13px}
   .rv-wrap.dir .tape{flex:1;min-height:0;height:auto;margin:0 -12px;padding:10px 16px 88px;display:flex;flex-direction:column}
   .rv-wrap.dir .tape-main{flex:1;min-height:0;display:flex;flex-direction:column}
+  .rv-wrap.dir .tape-dock,.rv-wrap.dir .tape-body{display:contents}
   .rv-wrap.dir .tape-title h1{font-size:21px!important;line-height:1.1}
   .rv-wrap.dir .tape-title{align-items:center}
   .rv-wrap.dir .tape-ver{height:30px;font-size:12px}
@@ -621,7 +621,7 @@ body{letter-spacing:-.015em}
 @media (min-width:641px){
   .rv-wrap.wide{max-width:1360px}
   .tape.cols{display:block;max-width:1360px;padding:34px 44px 40px}
-  .tape.cols .tape-main{display:grid;grid-template-columns:auto auto 1fr auto;grid-template-areas:"title title title title" "reels clock lbl knobs" "wave wave wave wave" "time time time time" "now now now now";column-gap:26px;align-items:center}
+  .tape.cols .tape-dock{display:grid;grid-template-columns:auto auto 1fr auto;grid-template-areas:"reels clock lbl knobs" "wave wave wave wave" "pan pan pan pan" "time time time time" "now now now now";column-gap:26px;align-items:center}
   .tape.cols .tape-title{grid-area:title;align-items:center;margin-bottom:14px}
   .tape.cols .tape-title h1{font-size:38px!important}
   .tape.cols .tape-title h1 .g{display:inline;margin-left:.35em}
@@ -633,14 +633,70 @@ body{letter-spacing:-.015em}
   .tape.cols .knobs{grid-area:knobs;display:flex;gap:10px;margin:0;max-width:none}
   .tape.cols .kpan{width:78px;padding:8px;border-radius:50%}
   .tape.cols .knob em{display:none}
-  .tape.cols .tape-wave{grid-area:wave;height:clamp(100px,14vh,140px)!important;margin:18px 0 6px!important}
+  .tape.cols .tape-wave{grid-area:wave;height:clamp(76px,10vh,104px)!important;margin:6px 0 2px!important}
+  .tape.cols .tape-time{margin:2px 0 4px!important}
+  .tape.cols .rv-pan{grid-area:pan}
+  .tape.cols .reel{width:48px}.tape.cols .tape-clock{font-size:30px}.tape.cols .kpan{width:60px}
   .tape.cols .tape-time{grid-area:time;margin:6px 0 10px}
   .tape.cols .rv-now{grid-area:now}
-  .tape.cols .tape-side{position:static;max-height:none;display:block;margin-top:22px}
+  .tape.cols .tape-side{position:static;max-height:none;display:block;margin-top:14px}
   .tape.cols .tape-notes{overflow:visible}
   .tape.cols #rvnotes{display:block}
 }
 @media (min-width:641px) and (max-width:1100px){.tape.cols #rvnotes{grid-template-columns:1fr}}
+
+/* ---------- Revisão: player fixo no topo, zoom, ver de quem, guião ao lado ---------- */
+.tape-main{display:contents}
+.tape-dock{position:sticky;top:var(--stick,0px);z-index:20;background:var(--bg1);padding-bottom:4px}
+.tape-wave canvas{pointer-events:none}
+.rv-pan{margin:0 0 2px}.rv-pan[hidden]{display:none}
+.rv-pan input{width:100%;margin:0;height:18px;accent-color:var(--accent)}
+.zoom{display:flex;align-items:center;gap:4px;order:4;font-size:13px;font-weight:700}
+.zoom .tbtn{width:36px;padding:0!important;font-size:18px!important;line-height:1}
+.zoom span{min-width:38px;text-align:center}
+.tape-time{flex-wrap:wrap}
+.tape .rv-pin::before{content:'';position:absolute;left:50%;top:-3px;width:9px;height:9px;margin-left:-4.5px;border-radius:50%;background:var(--c,#111)}
+.tape .rv-pin::after{width:2px!important;margin-left:-1px!important;opacity:.85}
+.tape .rv-pin.on::after{width:3px!important;margin-left:-1.5px!important}
+.rv-who{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:0 18px 12px}
+.rv-who:empty{display:none}
+.rv-wl{font-size:12px;font-weight:700;color:rgba(14,34,56,.6);margin-right:2px}
+.rv-w{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px 0 9px;border-radius:980px;border:1.5px solid var(--c);background:transparent;color:var(--ink);font:inherit;font-size:13px;font-weight:700;transition:background-color .16s ease,color .16s ease,opacity .16s ease,transform .16s var(--ease-out)}
+.rv-w i{width:10px;height:10px;border-radius:50%;background:var(--c)}
+.rv-w em{font-style:normal;opacity:.65;font-weight:600}
+.rv-w.on{background:var(--c);color:#fff}.rv-w.on i{background:#fff}
+.rv-w:not(.on){opacity:.55}
+.rv-w:active{transform:scale(.96)}
+.scr-btn,.scr-btn[hidden]{display:none}
+.tape-script[hidden]{display:none}
+.tape-script{background:var(--bg2);border-radius:22px;padding:10px 8px 18px;margin-top:14px;color:var(--ink);position:relative}
+.sp-h{margin:16px 10px 6px;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:rgba(14,34,56,.6)}
+.sp{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:start;margin:0;padding:9px 10px;border-radius:12px;cursor:pointer;font-size:15px;line-height:1.5;transition:background-color .16s ease}
+.sp .sp-t{font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;background:rgba(0,0,0,.1);color:var(--ink);border-radius:980px;padding:2px 8px;margin-top:2px}
+.sp.on{background:#fff;box-shadow:0 0 0 2px var(--accent)}
+.sp .sp-n[hidden]{display:none}
+.sp .sp-n{font-style:normal;font-size:11px;font-weight:800;background:#ff9f0a;color:#111;border-radius:980px;min-width:18px;height:18px;display:grid;place-items:center;margin-top:2px}
+@media (hover:hover) and (pointer:fine){.sp:hover{background:rgba(255,255,255,.7)}}
+@media (min-width:641px){
+  .scr-btn:not([hidden]){display:inline-flex}
+  .tape.cols.sc-on .tape-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+  .tape.cols.sc-on .tape-script{position:sticky;top:calc(var(--stick,0px) + var(--dockh,260px) + 14px);max-height:calc(100vh - var(--stick,0px) - var(--dockh,260px) - 36px);overflow:auto}
+  .tape.cols.sc-on #rvnotes{display:block}
+}
+@media (max-width:640px){
+  .scr-btn,.tape-script{display:none!important}
+  .rv-who{padding:0 14px 10px}
+  .tape:not(.dir) .tape-dock,.rv-wrap:not(.dir) .tape-dock{padding-bottom:6px}
+  .rv-wrap:not(.dir) .reels{display:none}
+  .rv-wrap:not(.dir) .tape-track{display:none}
+  .rv-wrap:not(.dir) .tape-clock{font-size:20px}
+  .rv-wrap:not(.dir) .knobs{display:flex;justify-content:center;gap:22px;margin:0}
+  .rv-wrap:not(.dir) .kpan{background:none;padding:0;width:54px}
+  .rv-wrap:not(.dir) .tape-wave{height:80px!important}
+  .rv-wrap:not(.dir) .tape-time{margin:2px 0 4px}
+  .rv-wrap.dir .tape-time{gap:6px}
+  .zoom{order:4}
+}
 
 .epg{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
 .epc{padding:0;display:flex;flex-direction:column;min-height:132px}
@@ -1401,7 +1457,18 @@ const dchip = n => `<span class="dchip" style="background:${dcol(n)}">${esc(n ||
 const sceneAt = (ver, t) => (ver.scenes || []).filter(x => x.start <= t + 0.05).pop() || null;
 const sceneTag = (ver, t) => { const sc = sceneAt(ver, t); return sc ? `<span class="scn">Cena ${sc.n}</span>` : ''; };
 const isMobile = () => window.matchMedia('(max-width: 640px)').matches;
-const RV = { id: null, v: null, data: null, poll: null, noteT: 0, pausedByUs: false, editing: null, replying: null, filter: 'todas', active: null };
+const RV = { id: null, v: null, data: null, poll: null, noteT: 0, pausedByUs: false, editing: null, replying: null, filter: 'todas', active: null, z: 1, vs: 0, hi: null, script: null };
+try { RV.hide = new Set(JSON.parse(localStorage.getItem('pp_rv_hide') || '[]')); RV.showScript = localStorage.getItem('pp_rv_script') === '1'; } catch (e) { RV.hide = new Set(); RV.showScript = false; }
+const rvSave = () => { try { localStorage.setItem('pp_rv_hide', JSON.stringify([...RV.hide])); localStorage.setItem('pp_rv_script', RV.showScript ? '1' : '0'); } catch (e) {} };
+/* zoom da forma de onda: RV.z = quantas vezes ampliado, RV.vs = segundo onde a janela começa */
+const rvDur = ver => { const a = document.getElementById('rvaudio'); return (a && a.duration && isFinite(a.duration)) ? a.duration : (ver.duration || 1); };
+const rvMaxZ = ver => Math.max(1, Math.min(64, rvDur(ver) / 12));
+const rvView = ver => { const dur = rvDur(ver), span = dur / Math.max(1, RV.z); RV.vs = Math.max(0, Math.min(dur - span, RV.vs || 0)); return { dur, span, t0: RV.vs, t1: RV.vs + span }; };
+const rvSetZoom = (ver, z, anchor) => {
+  const dur = rvDur(ver), old = rvView(ver), rel = old.span ? Math.max(0, Math.min(1, (anchor - old.t0) / old.span)) : .5;
+  RV.z = Math.max(1, Math.min(rvMaxZ(ver), z)); const span = dur / RV.z; RV.vs = Math.max(0, Math.min(dur - span, anchor - rel * span));
+};
+const rvEnsure = (ver, t) => { const v = rvView(ver); if (t < v.t0 || t > v.t1) RV.vs = t - v.span * .2; rvView(ver); };
 const scLabel = sc => { const t = (sc.title || '').trim(); return /^(cena|scene)\s*\d+$/i.test(t) && sc.summary ? sc.summary : t; };
 const pl = (n, um, varios) => new Intl.PluralRules('pt').select(n) === 'one' ? um : varios;
 const mmss = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
@@ -1437,19 +1504,23 @@ function renderReview() {
     body = `<div class="tape${cols ? ' cols' : ''}" id="rvtape"><div class="tape-main">
         <div class="tape-title"><h1>${esc(first)}<span class="g">${esc(rest)}</span></h1>
           <select id="rvver" class="tape-ver" aria-label="Versão">${ready.map(v => `<option value="${v.id}" ${v.id === ver.id ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select></div>
+        <div class="tape-dock" id="rvdock">
         <div class="reels"><div class="reel">${REEL_SVG}</div><div class="reel rev">${REEL_SVG}</div></div>
         <div class="tape-clock" id="rvtime">0:00 / ${mmss(ver.duration || 0)}</div>
         <div class="tape-track"><button class="tape-ic" id="rvnotesbtn" aria-label="Ver notas">${I.note}<em id="rvbadge">0</em></button>
           <div><b>${esc(ver.label)}</b></div><span></span></div>
         <audio id="rvaudio" data-v="${ver.id}" preload="metadata" src="/api/episodes/${RV.id}/review/versions/${ver.id}/audio"></audio>
         <div class="tape-wave" id="rvbar" aria-label="Forma de onda"><canvas id="rvcanvas"></canvas><div class="rv-fill" id="rvfill" hidden></div><div id="rvpins"></div><div class="rv-head" id="rvhead"></div></div>
-        <div class="tape-time"><button class="tbtn" id="rvb10">−10 s</button><select id="rvspd" aria-label="Velocidade"><option value="1">1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="0.75">0,75×</option></select><button class="tbtn" id="rvf10">+10 s</button></div>
+        <div class="rv-pan" id="rvpanw" hidden><input type="range" id="rvpan" min="0" max="1000" value="0" aria-label="Mover a linha do tempo"></div>
+        <div class="tape-time"><button class="tbtn" id="rvb10">−10 s</button><select id="rvspd" aria-label="Velocidade"><option value="1">1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="0.75">0,75×</option></select><button class="tbtn" id="rvf10">+10 s</button>
+          <div class="zoom" role="group" aria-label="Zoom"><button class="tbtn" id="rvzo" aria-label="Menos zoom">−</button><span id="rvzl">1×</span><button class="tbtn" id="rvzi" aria-label="Mais zoom">+</button></div></div>
         <div class="rv-now" id="rvnow"></div>
         <div class="knobs"><div class="kpan"><button class="knob k1" aria-label="Ouvir ou pausar"><i class="tick"></i><span class="kic" id="rvplay">${I.play}</span></button></div>
           <div class="kpan"><button class="knob k2${son ? '' : ' gone'}" id="rvnoteknob" aria-label="${son ? 'Próxima nota' : 'Nova nota'}"><i class="tick" style="transform:rotate(40deg)"></i><span class="kic">${son ? I.chevR : I.note}</span></button></div></div>
-        </div>
-      <div class="tape-side" id="rvside"><div class="card tape-notes" id="rvnotesbox"><div class="tape-nh"><b id="rvcount"></b><button class="tape-x" id="rvnclose" aria-label="Fechar notas">×</button>
-        <div style="display:flex;gap:6px"><button class="chip" data-f="todas">Todas</button><button class="chip" data-f="abertas">Abertas</button>${son ? '' : '<button class="chip" data-f="minhas">Minhas</button>'}</div></div><div id="rvnotes"></div></div></div>
+        </div></div>
+      <div class="tape-body" id="rvbody"><div class="tape-side" id="rvside"><div class="card tape-notes" id="rvnotesbox"><div class="tape-nh"><b id="rvcount"></b><button class="tape-x" id="rvnclose" aria-label="Fechar notas">×</button>
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="chip" data-f="todas">Todas</button><button class="chip" data-f="abertas">Abertas</button>${son ? '' : '<button class="chip" data-f="minhas">Minhas</button>'}<button class="chip scr-btn" id="rvscriptbtn" hidden>Guião</button></div></div><div class="rv-who" id="rvwho"></div><div id="rvnotes"></div></div></div>
+      <aside class="tape-script" id="rvscript" hidden aria-label="Guião"></aside></div>
       ${son ? '' : `<div class="tape-bar" id="rvsheet"><div class="rv-near" id="rvnear"></div>
         <form class="tb-row" id="rvform" autocomplete="off"><span class="tb-stamp" id="rvnt">0:00</span>
           <input type="text" id="rvtxt" placeholder="Escreve uma nota…" enterkeyhint="send" autocapitalize="sentences" autocomplete="off">
@@ -1506,22 +1577,30 @@ function renderVersions() {
 function bindTape(ver) {
   const a = document.getElementById('rvaudio'), tape = document.getElementById('rvtape'), cv = document.getElementById('rvcanvas'), wave = document.getElementById('rvbar');
   const peaks = (ver.peaks && ver.peaks.length) ? ver.peaks : Array.from({ length: 160 }, (_, i) => 20 + 30 * Math.abs(Math.sin(i * .4)));
+  RV.z = 1; RV.vs = 0; RV.hi = null;
   const draw = () => {
     const w = wave.clientWidth, h = wave.clientHeight, r = window.devicePixelRatio || 1;
     if (!w) return; cv.width = w * r; cv.height = h * r;
     const c = cv.getContext('2d'); c.scale(r, r); c.clearRect(0, 0, w, h);
-    const dur = (a.duration && isFinite(a.duration)) ? a.duration : (ver.duration || 1), p = (RV.scrubT ?? (a.currentTime || 0)) / dur, n = Math.floor(w / 5);
+    const { dur, span, t0 } = rvView(ver), t = RV.scrubT ?? (a.currentTime || 0), px = (t - t0) / span * w, X = s => (s - t0) / span * w;
     const scs = ver.scenes || [];
     scs.forEach((sc, k) => {
-      const x0 = sc.start / dur * w, x1 = (scs[k + 1] ? scs[k + 1].start : dur) / dur * w;
-      if (k % 2 === 0) { c.fillStyle = 'rgba(0,0,0,.07)'; c.fillRect(x0, 0, x1 - x0, h); }
-      c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(x0, 0, 1.5, h);
-      if (x1 - x0 > 26) { c.fillStyle = '#111'; c.font = '700 11px -apple-system,system-ui,sans-serif'; c.textBaseline = 'alphabetic'; c.fillText('C' + sc.n, x0 + 6, h - 6); }
+      const x0 = X(sc.start), x1 = X(scs[k + 1] ? scs[k + 1].start : dur); if (x1 < 0 || x0 > w) return;
+      if (k % 2 === 0) { c.fillStyle = 'rgba(0,0,0,.07)'; c.fillRect(Math.max(0, x0), 0, Math.min(w, x1) - Math.max(0, x0), h); }
+      if (x0 >= 0) { c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(x0, 0, 1.5, h); }
+      if (x1 - x0 > 26) { c.fillStyle = '#111'; c.font = '700 11px -apple-system,system-ui,sans-serif'; c.textBaseline = 'alphabetic'; c.fillText('C' + sc.n, Math.max(x0, 0) + 6, h - 6); }
     });
-    for (let i = 0; i < n; i++) {
-      const v = peaks[Math.min(peaks.length - 1, Math.floor(i / n * peaks.length))] / 100, bh = Math.max(4, v * (h - 16));
-      c.fillStyle = i / n <= p ? '#2b86dc' : '#8ea6bf'; c.fillRect(i * 5 + 1, (h - bh) / 2, 3, bh);
+    // forma de onda contínua (uma só mancha, não barras): máximo por coluna, suavizado
+    const pk = RV.hi && RV.hi.id === ver.id ? RV.hi.peaks : peaks, n = pk.length, cols = Math.max(2, Math.ceil(w / 2));
+    const sc = Math.min(2.2, 100 / Math.max(30, ...pk)), v = new Float32Array(cols + 1);
+    for (let i = 0; i <= cols; i++) {
+      const ia = Math.max(0, Math.min(n - 1, Math.floor((t0 + i / cols * span) / dur * n))), ib = Math.max(ia + 1, Math.min(n, Math.ceil((t0 + (i + 1) / cols * span) / dur * n)));
+      let m = 0; for (let k = ia; k < ib; k++) if (pk[k] > m) m = pk[k]; v[i] = m / 100 * sc;
     }
+    const mid = h / 2, amp = h / 2 - 12, y = i => Math.max(1.5, Math.min(1, (v[i - 1] || v[i]) * .25 + v[i] * .5 + (v[i + 1] || v[i]) * .25) * amp);
+    const shape = () => { c.beginPath(); for (let i = 0; i <= cols; i++) c[i ? 'lineTo' : 'moveTo'](i / cols * w, mid - y(i)); for (let i = cols; i >= 0; i--) c.lineTo(i / cols * w, mid + y(i)); c.closePath(); };
+    c.fillStyle = '#8ea6bf'; shape(); c.fill();
+    c.save(); c.beginPath(); c.rect(0, 0, Math.max(0, px), h); c.clip(); c.fillStyle = '#2b86dc'; shape(); c.fill(); c.restore();
   };
   RV.tapeDraw = draw; draw(); window.addEventListener('resize', draw, { once: true });
   const base = a.onplay; a.onplay = a.onpause = () => { base(); tape.classList.toggle('playing', !a.paused); };
@@ -1539,29 +1618,58 @@ function bindTape(ver) {
   const side = document.getElementById('rvside'), compact = () => sheet && isMobile();
   document.getElementById('rvnotesbtn').onclick = () => { if (compact()) side.classList.toggle('open'); else document.getElementById('rvnotesbox').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   document.getElementById('rvnclose').onclick = () => side.classList.remove('open');
-  // arrastar na forma de onda = andar na fita
-  // arrastar a fita: durante o gesto só mexe a imagem (o áudio salta uma vez, ao largar), senão o iPhone engasga a tocar
-  let drag = null;
-  const scrubTo = e => { const dur = a.duration || ver.duration || 1; RV.scrubT = Math.max(0, Math.min(dur, drag.t + (e.clientX - drag.x) / wave.clientWidth * dur)); RV.tick && RV.tick(); draw(); };
-  wave.addEventListener('pointerdown', e => { drag = { x: e.clientX, t: a.currentTime, moved: false }; wave.setPointerCapture(e.pointerId); });
-  wave.addEventListener('pointermove', e => { if (!drag) return; if (Math.abs(e.clientX - drag.x) > 6) drag.moved = true; if (drag.moved) scrubTo(e); });
-  const endDrag = () => { if (!drag) return; if (RV.scrubT != null) { a.currentTime = RV.scrubT; RV.scrubT = null; RV.tick && RV.tick(); draw(); } drag = null; };
+  // arrastar na forma de onda = andar na fita; dois dedos / Ctrl+roda = zoom
+  // durante o gesto só mexe a imagem (o áudio salta uma vez, ao largar), senão o iPhone engasga a tocar
+  let drag = null, pinch = null; const ptrs = new Map();
+  const redraw = () => { RV.redraw ? RV.redraw() : draw(); };
+  const scrubTo = e => { const dur = rvDur(ver), { span } = rvView(ver); RV.scrubT = Math.max(0, Math.min(dur, drag.t + (e.clientX - drag.x) / wave.clientWidth * span)); rvEnsure(ver, RV.scrubT); redraw(); };
+  const zoomBy = (f, anchor) => { rvSetZoom(ver, RV.z * f, anchor); redraw(); };
+  const hereT = () => { const v = rvView(ver), t = a.currentTime || 0; return t >= v.t0 && t <= v.t1 ? t : v.t0 + v.span / 2; };
+  document.getElementById('rvzi').onclick = () => zoomBy(2, hereT());
+  document.getElementById('rvzo').onclick = () => zoomBy(.5, hereT());
+  wave.addEventListener('pointerdown', e => {
+    ptrs.set(e.pointerId, e.clientX); RV.dragged = false; wave.setPointerCapture(e.pointerId);
+    if (ptrs.size === 2) { const [x1, x2] = [...ptrs.values()], v = rvView(ver), r = wave.getBoundingClientRect(); pinch = { d: Math.abs(x1 - x2) || 1, z: RV.z, t: v.t0 + ((x1 + x2) / 2 - r.left) / r.width * v.span }; drag = null; RV.scrubT = null; }
+    else if (ptrs.size === 1) drag = { x: e.clientX, t: a.currentTime, moved: false };
+  });
+  wave.addEventListener('pointermove', e => {
+    if (!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, e.clientX);
+    if (pinch && ptrs.size === 2) { const [x1, x2] = [...ptrs.values()]; rvSetZoom(ver, pinch.z * (Math.abs(x1 - x2) || 1) / pinch.d, pinch.t); redraw(); return; }
+    if (!drag) return; if (Math.abs(e.clientX - drag.x) > 6) { drag.moved = true; RV.dragged = true; } if (drag.moved) scrubTo(e);
+  });
+  const endDrag = e => {
+    ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null;
+    if (!drag) return; if (RV.scrubT != null) { a.currentTime = RV.scrubT; RV.scrubT = null; redraw(); } drag = null;
+  };
   wave.addEventListener('pointerup', endDrag); wave.addEventListener('pointercancel', endDrag);
+  wave.addEventListener('wheel', e => {
+    const r = wave.getBoundingClientRect(), v = rvView(ver);
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomBy(Math.exp(-e.deltaY * .01), v.t0 + (e.clientX - r.left) / r.width * v.span); }
+    else if (RV.z > 1 && Math.abs(e.deltaX) > Math.abs(e.deltaY)) { e.preventDefault(); RV.vs += e.deltaX / r.width * v.span; redraw(); }
+  }, { passive: false });
+  document.getElementById('rvpan').oninput = e => { const v = rvView(ver); RV.vs = e.target.value / 1000 * (v.dur - v.span); redraw(); };
+  api(`/api/episodes/${RV.id}/review/versions/${ver.id}/peaks`).then(r => { if (r && r.peaks && r.peaks.length && document.getElementById('rvcanvas') === cv) { RV.hi = { id: ver.id, peaks: r.peaks }; draw(); } }).catch(() => {});
   const badge = () => { const n = RV.data.review.notes.filter(x => x.version === ver.id && x.status !== 'feita').length; document.getElementById('rvbadge').textContent = n; document.getElementById('rvbadge').style.display = n ? '' : 'none'; };
   badge(); setInterval(() => { if (document.getElementById('rvbadge')) badge(); }, 1500);
 }
 
 function bindPlayer(ver) {
   const role = getRole(), a = document.getElementById('rvaudio'), bar = document.getElementById('rvbar');
-  const dur = () => (a.duration && isFinite(a.duration)) ? a.duration : (ver.duration || 1);
-  const notes = () => RV.data.review.notes.filter(n => n.version === ver.id).sort((x, y) => x.t - y.t);
-  const paintPins = () => { document.getElementById('rvpins').innerHTML = notes().map(n => `<button class="rv-pin ${n.status === 'feita' ? 'feita' : ''} ${RV.active === n.id ? 'on' : ''}" style="left:${Math.min(100, n.t / dur() * 100)}%;--c:${dcol(n.author)}" data-pin="${n.id}" title="${mmss(n.t)} · ${esc(n.author)}: ${esc(n.text.slice(0, 80))}" aria-label="Nota aos ${mmss(n.t)}"></button>`).join(''); document.querySelectorAll('[data-pin]').forEach(p => p.onclick = e => { e.stopPropagation(); const n = notes().find(x => x.id === p.dataset.pin); seek(n.t); setActive(n.id, true); }); };
+  const dur = () => rvDur(ver);
+  const allNotes = () => RV.data.review.notes.filter(n => n.version === ver.id).sort((x, y) => x.t - y.t);
+  const notes = () => allNotes().filter(n => !RV.hide.has(n.author));
+  const paintPins = () => { const vw = rvView(ver); document.getElementById('rvpins').innerHTML = notes().filter(n => n.t >= vw.t0 - .5 && n.t <= vw.t1 + .5).map(n => `<button class="rv-pin ${n.status === 'feita' ? 'feita' : ''} ${RV.active === n.id ? 'on' : ''}" style="left:${(n.t - vw.t0) / vw.span * 100}%;--c:${dcol(n.author)}" data-pin="${n.id}" title="${mmss(n.t)} · ${esc(n.author)}: ${esc(n.text.slice(0, 80))}" aria-label="Nota aos ${mmss(n.t)}"></button>`).join(''); document.querySelectorAll('[data-pin]').forEach(p => p.onclick = e => { e.stopPropagation(); const n = notes().find(x => x.id === p.dataset.pin); seek(n.t); setActive(n.id, true); }); };
   const stampText = t => { const sc = sceneAt(ver, t); return (sc ? 'C' + sc.n + ' · ' : '') + mmss(t); };
-  const seek = t => { a.currentTime = Math.max(0, Math.min(dur(), t)); tick(); };
+  const seek = t => { a.currentTime = Math.max(0, Math.min(dur(), t)); rvEnsure(ver, a.currentTime); paintPins(); RV.tapeDraw && RV.tapeDraw(); tick(); };
   const setActive = (id, scroll) => { RV.active = id; paintNotes(); paintPins(); if (scroll) document.querySelector(`[data-n="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
   const tick = () => {
-    const t = RV.scrubT ?? (a.currentTime || 0), p = Math.min(100, t / dur() * 100);
-    document.getElementById('rvfill').style.width = p + '%'; document.getElementById('rvhead').style.left = p + '%';
+    const t = RV.scrubT ?? (a.currentTime || 0);
+    if (RV.z > 1 && !a.paused && RV.scrubT == null) { const v0 = rvView(ver); if (t < v0.t0 || t > v0.t1 - v0.span * .08) { RV.vs = t - v0.span * .15; paintPins(); RV.tapeDraw && RV.tapeDraw(); } }
+    const vw = rvView(ver), p = (t - vw.t0) / vw.span * 100, head = document.getElementById('rvhead');
+    head.style.left = Math.max(0, Math.min(100, p)) + '%'; head.style.display = p < 0 || p > 100 ? 'none' : '';
+    const zl = document.getElementById('rvzl'); if (zl) zl.textContent = (Math.round(RV.z * 10) / 10).toString().replace('.', ',') + '×';
+    const pw = document.getElementById('rvpanw'), pr = document.getElementById('rvpan'); if (pw) { pw.hidden = RV.z <= 1.01; if (!pw.hidden && document.activeElement !== pr) pr.value = vw.dur > vw.span ? vw.t0 / (vw.dur - vw.span) * 1000 : 0; }
+    RV.scriptTick && RV.scriptTick(t);
     document.getElementById('rvtime').textContent = `${mmss(t)} / ${mmss(dur())}`;
     const stp = document.getElementById('rvnt'), tx = document.getElementById('rvtxt'); if (stp && document.activeElement !== tx) stp.textContent = stampText(t);
     const cur = notes().filter(n => n.t <= t + 0.2).pop(); const id = cur && t - cur.t < 8 ? cur.id : null;
@@ -1571,8 +1679,12 @@ function bindPlayer(ver) {
   };
   function paintNotes() {
     const own = role.mode === 'direcao' ? role.name : null, son = role.mode === 'sonoplastia';
+    const authors = [...allNotes().reduce((m, n) => m.set(n.author, (m.get(n.author) || 0) + 1), new Map())].sort((x, y) => y[1] - x[1]);
+    const who = document.getElementById('rvwho');
+    who.innerHTML = authors.length > 1 ? `<span class="rv-wl">Ver de</span>${authors.map(([nm, c]) => `<button class="rv-w ${RV.hide.has(nm) ? '' : 'on'}" data-who="${esc(nm)}" style="--c:${dcol(nm)}" aria-pressed="${!RV.hide.has(nm)}"><i></i>${esc(nm)} <em>${c}</em></button>`).join('')}` : '';
+    who.querySelectorAll('[data-who]').forEach(b => b.onclick = () => { const nm = b.dataset.who; RV.hide.has(nm) ? RV.hide.delete(nm) : RV.hide.add(nm); rvSave(); paintNotes(); paintPins(); tick(); });
     const list = notes().filter(n => RV.filter === 'todas' || (RV.filter === 'minhas' ? n.author === own : n.status !== 'feita'));
-    document.getElementById('rvcount').textContent = `${notes().length} ${pl(notes().length, 'nota', 'notas')}${notes().some(n => n.status !== 'feita') ? `, ${notes().filter(n => n.status !== 'feita').length} ${pl(notes().filter(n => n.status !== 'feita').length, 'aberta', 'abertas')}` : ''}`;
+    document.getElementById('rvcount').textContent = `${notes().length} ${pl(notes().length, 'nota', 'notas')}${RV.hide.size && allNotes().length !== notes().length ? ' de ' + allNotes().length : ''}${notes().some(n => n.status !== 'feita') ? `, ${notes().filter(n => n.status !== 'feita').length} ${pl(notes().filter(n => n.status !== 'feita').length, 'aberta', 'abertas')}` : ''}`;
     document.querySelectorAll('[data-f]').forEach(b => b.classList.toggle('on', b.dataset.f === RV.filter));
     document.getElementById('rvnotes').innerHTML = list.length ? list.map(n => `<div class="rv-note ${n.status === 'feita' ? 'feita' : ''} ${RV.active === n.id ? 'on' : ''}" data-n="${n.id}">
       <button class="rv-t" data-seek="${n.t}" title="Ir para este momento">${mmss(n.t)}</button>
@@ -1600,7 +1712,8 @@ function bindPlayer(ver) {
       RV.data.review.notes = RV.data.review.notes.filter(x => x.id !== b.dataset.del); paintNotes(); paintPins();
     }, 'Apagar esta nota?'));
   }
-  RV.repaint = () => { paintNotes(); paintPins(); RV.tapeDraw && RV.tapeDraw(); tick(); };
+  RV.redraw = () => { paintPins(); RV.tapeDraw && RV.tapeDraw(); tick(); };
+  RV.repaint = () => { paintNotes(); RV.redraw(); RV.scriptMarks && RV.scriptMarks(); };
   RV.tick = tick; a.ontimeupdate = tick; a.onloadedmetadata = () => { tick(); paintPins(); };
   a.onplay = a.onpause = () => { document.getElementById('rvplay').innerHTML = a.paused ? I.play : I.stop; };
   document.getElementById('rvplay').onclick = () => a.paused ? a.play().catch(() => {}) : a.pause();
@@ -1609,7 +1722,7 @@ function bindPlayer(ver) {
   document.getElementById('rvspd').onchange = e => { a.playbackRate = +e.target.value; };
   document.getElementById('rvver').onchange = e => { RV.v = e.target.value; RV.active = null; location.hash = `#/revisao/${RV.id}/${RV.v}`; };
   document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { RV.filter = b.dataset.f; paintNotes(); });
-  bar.onclick = e => { const r = bar.getBoundingClientRect(); seek((e.clientX - r.left) / r.width * dur()); };
+  bar.onclick = e => { if (RV.dragged) { RV.dragged = false; return; } const r = bar.getBoundingClientRect(), v = rvView(ver); seek(v.t0 + (e.clientX - r.left) / r.width * v.span); };
   if (role.mode === 'direcao') {
     const txt = document.getElementById('rvtxt'), nt = document.getElementById('rvnt'), bar2 = document.getElementById('rvsheet');
     const paintNear = () => {
@@ -1637,6 +1750,52 @@ function bindPlayer(ver) {
     txt.onkeydown = e => { if (e.key === 'Escape') txt.blur(); };
   }
   paintNotes(); paintPins(); tick();
+  bindScript(ver, seek);
+}
+
+/* guião ao lado das notas (só em ecrãs largos): carrega uma vez, destaca o parágrafo que está a tocar, clicar salta para lá */
+async function bindScript(ver, seek) {
+  const tape = document.getElementById('rvtape'), btn = document.getElementById('rvscriptbtn'), box = document.getElementById('rvscript'), dock = document.getElementById('rvdock');
+  if (!tape || !btn) return;
+  const top = document.querySelector('.top'), stick = top && getComputedStyle(top).position === 'sticky' ? top.offsetHeight : 0;
+  const metrics = () => { tape.style.setProperty('--stick', stick + 'px'); tape.style.setProperty('--dockh', dock.offsetHeight + 'px'); };
+  metrics(); if (window.ResizeObserver) new ResizeObserver(metrics).observe(dock);
+  if (!RV.script || RV.script.id !== RV.id) { try { RV.script = { id: RV.id, ...(await api(`/api/episodes/${RV.id}/review/script`)) }; } catch (e) { RV.script = { id: RV.id, available: false, items: [], scenes: [] }; } }
+  if (document.getElementById('rvscript') !== box) return;
+  const sc = RV.script; if (!sc.available || !sc.items.length) return;
+  const vs = {}; (ver.scenes || []).forEach(x => { vs[x.n] = x.start; });
+  const scenes = [...sc.scenes].sort((x, y) => x.from - y.from), sceneOf = id => scenes.filter(x => x.from <= id).pop() || null;
+  let last = 0;
+  const items = sc.items.map(it => {                    // a hora vem do AutoTake; ajusta ao início de cena marcado nesta versão
+    const s0 = sceneOf(it.id), off = s0 && vs[s0.n] != null ? vs[s0.n] - s0.start : 0;
+    if (it.t != null) last = it.t + off; return { ...it, s0, at: Math.max(0, last) };
+  });
+  let curScene = null;
+  box.innerHTML = items.map((it, i) => {
+    const h = it.s0 && it.s0.n !== curScene ? (curScene = it.s0.n, `<h4 class="sp-h">Cena ${it.s0.n}${it.s0.title && !/^cena\s*\d+$/i.test(it.s0.title) ? ' · ' + esc(it.s0.title) : ''}</h4>`) : '';
+    return `${h}<p class="sp" data-i="${i}" data-t="${it.at}"><button class="sp-t" tabindex="-1">${mmss(it.at)}</button><span class="sp-x">${it.speaker ? `<b>${esc(it.speaker)}:</b> ` : ''}${esc(it.text)}</span><em class="sp-n" hidden></em></p>`;
+  }).join('');
+  box.querySelectorAll('.sp').forEach(el => el.onclick = () => { seek(+el.dataset.t); document.getElementById('rvaudio').play().catch(() => {}); });
+  const idxAt = t => { let k = -1; for (let i = 0; i < items.length; i++) if (items[i].at <= t + .2) k = i; else break; return k; };
+  RV.scriptMarks = () => {
+    const c = new Array(items.length).fill(0);
+    RV.data.review.notes.filter(n => n.version === ver.id && !RV.hide.has(n.author)).forEach(n => { const k = idxAt(n.t); if (k >= 0) c[k]++; });
+    box.querySelectorAll('.sp').forEach((el, i) => { const e = el.querySelector('.sp-n'); e.hidden = !c[i]; e.textContent = c[i]; });
+  };
+  let cur = -1;
+  RV.scriptTick = t => {
+    if (box.hidden) return; const k = idxAt(t); if (k === cur) return; cur = k;
+    box.querySelectorAll('.sp.on').forEach(x => x.classList.remove('on'));
+    const el = box.querySelector(`.sp[data-i="${k}"]`); if (!el) return; el.classList.add('on');
+    if (el.offsetTop < box.scrollTop + 20 || el.offsetTop + el.offsetHeight > box.scrollTop + box.clientHeight - 20) box.scrollTo({ top: Math.max(0, el.offsetTop - box.clientHeight / 3), behavior: 'smooth' });
+  };
+  const apply = () => {
+    const on = RV.showScript && !isMobile(); box.hidden = !on; tape.classList.toggle('sc-on', on); btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', on);
+    if (on) { RV.scriptMarks(); cur = -1; RV.scriptTick(document.getElementById('rvaudio').currentTime || 0); }
+    metrics();
+  };
+  btn.hidden = false; btn.onclick = () => { RV.showScript = !RV.showScript; rvSave(); apply(); };
+  apply(); window.addEventListener('resize', () => { if (document.getElementById('rvscript') === box) apply(); });
 }
 
 document.addEventListener('keydown', e => {
@@ -2677,7 +2836,9 @@ const Demo = {
     if (path === '/api/review') return [{ id: 'demo', title: this.ep.meta.title, versions: 1, latest: 'v1', latest_label: 'Versão 1', notes: 3, open: 2 }];
     if (/\/review\/versions\/v1\/scenes$/.test(path)) return JSON.parse(opts.body).scenes;
     if (path === '/api/episodes/demo/review') return { meta: this.ep.meta, directors: ['Miguel', 'Sara', 'Tânia', 'João', 'Raquel'], can_mix: true, review: { versions: [{ id: 'v1', label: 'Versão 1', created: Date.now() / 1000, source: 'upload', by: 'Sonoplastia', state: 'pronto', duration: 1800, scenes: [{ n: 1, title: '', start: 0 }, { n: 2, title: '', start: 420 }, { n: 3, title: '', start: 900 }, { n: 4, title: '', start: 1400 }] }],
-      notes: [{ id: 'n1', version: 'v1', t: 332.4, text: 'Ouve-se um tiro e não é suposto.', author: 'Miguel', status: 'aberta' }, { id: 'n2', version: 'v1', t: 65, text: 'A música está demasiado alta por cima da voz.', author: 'Sara', status: 'feita', done_by: 'Sonoplastia', reply: 'Baixei 4 dB.', reply_by: 'Sonoplastia' }, { id: 'n3', version: 'v1', t: 910, text: 'Falta uma pausa antes da entrevista.', author: 'Raquel', status: 'aberta' }] } };
+      notes: [{ id: 'n1', version: 'v1', t: 332.4, text: 'Ouve-se um tiro e não é suposto.', author: 'Miguel', status: 'aberta' }, { id: 'n2', version: 'v1', t: 65, text: 'A música está demasiado alta por cima da voz.', author: 'Sara', status: 'feita', done_by: 'Sonoplastia', reply: 'Baixei 4 dB.', reply_by: 'Sonoplastia' }, { id: 'n3', version: 'v1', t: 910, text: 'Falta uma pausa antes da entrevista.', author: 'Raquel', status: 'aberta' }, { id: 'n4', version: 'v1', t: 340, text: 'Aqui também há um som estranho.', author: 'Sara', status: 'aberta' }, { id: 'n5', version: 'v1', t: 351, text: 'Cortar meio segundo.', author: 'Raquel', status: 'aberta' }, { id: 'n6', version: 'v1', t: 347, text: 'Baixar o ambiente.', author: 'Miguel', status: 'aberta' }, { id: 'n7', version: 'v1', t: 1200, text: 'Boa transição.', author: 'Tânia', status: 'aberta' }] } };
+    if (path === '/api/episodes/demo/review/script') { const tx = ['A porta abriu-se devagar e o homem entrou.', 'Lá fora chovia sem parar.', 'Ninguém o esperava naquela noite.', 'Os cães ladraram ao longe.', 'Nunca mais se soube dele.']; return { available: true, scenes: [1, 2, 3, 4].map(n => ({ n, title: 'Cena ' + n, start: [0, 420, 900, 1400][n - 1], from: n * 10 })), items: Array.from({ length: 24 }, (_, i) => ({ id: Math.floor(i / 6 + 1) * 10 + 1 + i % 6, type: 'narracao', speaker: '', text: tx[i % 5] + ' ' + tx[(i + 2) % 5], t: Math.floor(i / 6) * 450 + (i % 6) * 70 })) }; }
+    if (path === '/api/episodes/demo/review/versions/v1/peaks') return { n: 3600, peaks: Array.from({ length: 3600 }, (_, i) => Math.round(Math.max(8, Math.min(100, 20 + 40 * Math.abs(Math.sin(i / 17)) * Math.abs(Math.sin(i / 230)) + 25 * Math.abs(Math.sin(i * 1.7)))))) };
     if (path === '/api/episodes/demo/maestro') return this.maestro();
     if (path === '/api/episodes/demo/analysis') return this.analysis();
     if (path === '/api/episodes/demo/structure') return this.structure();
