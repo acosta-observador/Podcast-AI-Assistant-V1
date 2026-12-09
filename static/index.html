@@ -670,6 +670,8 @@ body{letter-spacing:-.015em}
 .scr-btn,.scr-btn[hidden]{display:none}
 .tape-script[hidden]{display:none}
 .tape-script{background:var(--bg2);border-radius:22px;padding:10px 8px 18px;margin-top:14px;color:var(--ink);position:relative}
+.sp-st{margin:4px 10px 8px;padding:8px 12px;border-radius:12px;background:rgba(0,0,0,.07);font-size:13px;font-weight:600}
+.sp-st.err{background:#fde3e3;color:#7a1414}
 .sp-h{margin:16px 10px 6px;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:rgba(14,34,56,.6)}
 .sp{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:start;margin:0;padding:9px 10px;border-radius:12px;cursor:pointer;font-size:15px;line-height:1.5;transition:background-color .16s ease}
 .sp .sp-t{font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;background:rgba(0,0,0,.1);color:var(--ink);border-radius:980px;padding:2px 8px;margin-top:2px}
@@ -1760,21 +1762,28 @@ async function bindScript(ver, seek) {
   const top = document.querySelector('.top'), stick = top && getComputedStyle(top).position === 'sticky' ? top.offsetHeight : 0;
   const metrics = () => { tape.style.setProperty('--stick', stick + 'px'); tape.style.setProperty('--dockh', dock.offsetHeight + 'px'); };
   metrics(); if (window.ResizeObserver) new ResizeObserver(metrics).observe(dock);
-  if (!RV.script || RV.script.id !== RV.id) { try { RV.script = { id: RV.id, ...(await api(`/api/episodes/${RV.id}/review/script`)) }; } catch (e) { RV.script = { id: RV.id, available: false, items: [], scenes: [] }; } }
+  const load = async () => { try { RV.script = { id: RV.id, v: ver.id, ...(await api(`/api/episodes/${RV.id}/review/script?v=${ver.id}`)) }; } catch (e) { RV.script = { id: RV.id, v: ver.id, available: false, items: [], scenes: [] }; } };
+  if (!RV.script || RV.script.id !== RV.id || RV.script.v !== ver.id || RV.script.sync === 'pending') await load();
   if (document.getElementById('rvscript') !== box) return;
   const sc = RV.script; if (!sc.available || !sc.items.length) return;
+  const synced = sc.sync === 'ok';
   const vs = {}; (ver.scenes || []).forEach(x => { vs[x.n] = x.start; });
   const scenes = [...sc.scenes].sort((x, y) => x.from - y.from), sceneOf = id => scenes.filter(x => x.from <= id).pop() || null;
   let last = 0;
   const items = sc.items.map(it => {                    // a hora vem do AutoTake; ajusta ao início de cena marcado nesta versão
-    const s0 = sceneOf(it.id), off = s0 && vs[s0.n] != null ? vs[s0.n] - s0.start : 0;
+    const s0 = sceneOf(it.id), off = !synced && s0 && vs[s0.n] != null ? vs[s0.n] - s0.start : 0;
     if (it.t != null) last = it.t + off; return { ...it, s0, at: Math.max(0, last) };
   });
   let curScene = null;
-  box.innerHTML = items.map((it, i) => {
+  const status = () => sc.sync === 'pending' ? '<div class="sp-st">A ligar o guião à voz do episódio… (a transcrever, pode demorar uns minutos)</div>'
+    : sc.sync === 'erro' ? `<div class="sp-st err">Não deu para ligar o guião à voz: ${esc(sc.message || 'erro')} <button class="chip" id="rvresync">Tentar de novo</button></div>`
+    : synced || ver.source === 'app' ? '' : '<div class="sp-st">Horas aproximadas (vêm do AutoTake, não da voz).</div>';
+  box.innerHTML = status() + items.map((it, i) => {
     const h = it.s0 && it.s0.n !== curScene ? (curScene = it.s0.n, `<h4 class="sp-h">Cena ${it.s0.n}${it.s0.title && !/^cena\s*\d+$/i.test(it.s0.title) ? ' · ' + esc(it.s0.title) : ''}</h4>`) : '';
     return `${h}<p class="sp" data-i="${i}" data-t="${it.at}"><button class="sp-t" tabindex="-1">${mmss(it.at)}</button><span class="sp-x">${it.speaker ? `<b>${esc(it.speaker)}:</b> ` : ''}${esc(it.text)}</span><em class="sp-n" hidden></em></p>`;
   }).join('');
+  const rs = document.getElementById('rvresync'); if (rs) rs.onclick = async () => { rs.disabled = true; try { await api(`/api/episodes/${RV.id}/review/versions/${ver.id}/sync`, { method: 'POST' }); RV.script = null; bindScript(ver, seek); } catch (e) { showErr(e); rs.disabled = false; } };
+  if (sc.sync === 'pending') setTimeout(() => { if (document.getElementById('rvscript') === box) { RV.script = null; bindScript(ver, seek); } }, 5000);
   box.querySelectorAll('.sp').forEach(el => el.onclick = () => { seek(+el.dataset.t); document.getElementById('rvaudio').play().catch(() => {}); });
   const idxAt = t => { let k = -1; for (let i = 0; i < items.length; i++) if (items[i].at <= t + .2) k = i; else break; return k; };
   RV.scriptMarks = () => {

@@ -21,8 +21,9 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Res
 
 import numpy as np
 
-from autotake import script_parser, aaf_export, verify as verify_tools, analysis as analysis_tools, audio as audio_tools, maestro as maestro_tools, sounddesign
+from autotake import review_sync, script_parser, aaf_export, verify as verify_tools, analysis as analysis_tools, audio as audio_tools, maestro as maestro_tools, sounddesign
 from autotake.export import to_reaper
+from autotake.transcribe import load_or_transcribe
 from autotake.pipeline import GAP_BETWEEN_BLOCKS, build_cuts, process, render_episode
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -2361,6 +2362,36 @@ def _scenes_from_script(d: Path) -> list[dict]:
     return [{"n": sc["n"], "title": sc["title"], "start": sc["start"]} for sc in tl["scenes"]]
 
 
+_SYNC_RUNNING: set = set()
+
+
+def _sync_path(d: Path, vid: str) -> Path:
+    return d / "review" / f"{vid}.sync.json"
+
+
+def run_review_sync(d: Path, vid: str) -> None:
+    """Transcreve a versão carregada com o Scribe e liga cada parágrafo do guião ao momento em que é dito."""
+    key = (d.name, vid)
+    if key in _SYNC_RUNNING:
+        return
+    _SYNC_RUNNING.add(key)
+    try:
+        src = _scenes_source(d)
+        if not src:
+            return
+        an = load_analysis(src)
+        items = [{"id": it["id"], "text": it["text"]} for it in an["items"] if it["type"] in ("narracao", "entrevista")]
+        raw = load_or_transcribe(d / "review" / f"{vid}.mp3", d / "review" / f"{vid}.scribe.json", API_KEY)
+        res = review_sync.sync_items(items, raw)
+        write_json(_sync_path(d, vid), {"state": "ok", **res})
+    except Exception as e:
+        err = str(e)
+        traceback.print_exc()
+        write_json(_sync_path(d, vid), {"state": "erro", "message": err})
+    finally:
+        _SYNC_RUNNING.discard(key)
+
+
 def run_review_convert(d: Path, vid: str, src: Path) -> None:
     """Converte o ficheiro carregado para MP3 (leve e compatível com todos os browsers)."""
     try:
@@ -2375,6 +2406,8 @@ def run_review_convert(d: Path, vid: str, src: Path) -> None:
             traceback.print_exc()
             marks = []
         update_review(d, lambda rv: (_version(rv, vid) or {}).update(state="pronto", file=dst.name, duration=round(dur, 1), message="", peaks=peaks, scenes=marks))
+        if API_KEY and _scenes_source(d):
+            structure_jobs.submit(run_review_sync, d, vid)
     except Exception as e:
         err = str(e)
         traceback.print_exc()
@@ -2601,7 +2634,7 @@ def version_peaks(eid: str, vid: str):
 
 
 @app.get("/api/episodes/{eid}/review/script")
-def review_script(eid: str):
+def review_script(eid: str, v: str = ""):
     """O guião do episódio de revisão (do episódio do AutoTake ligado), com a hora aproximada de cada parágrafo, para ler ao lado das notas."""
     d = ep_dir(eid)
     src = _scenes_source(d)
@@ -2612,11 +2645,37 @@ def review_script(eid: str):
     analysis_tools.link_blocks(an["items"], result["blocks"])
     tl = sounddesign.timeline(result, read_json(src / "selections.json", {}), scenes_of(src, result))
     start = {b["block"]: b["start"] for b in tl["blocks"]}
+    sync, times, message = "none", {}, ""
+    if re.fullmatch(r"v\d+", v):
+        ver = _version(read_review(d), v)
+        st = read_json(_sync_path(d, v), {})
+        if (d.name, v) in _SYNC_RUNNING:
+            sync = "pending"
+        elif st.get("state") == "ok":
+            sync, times = "ok", {str(k): t for k, t in st["times"].items()}
+        elif st.get("state") == "erro":
+            sync, message = "erro", st.get("message", "")
+        elif ver and ver.get("source") != "app" and ver.get("state") == "pronto" and API_KEY:
+            structure_jobs.submit(run_review_sync, d, v)
+            sync = "pending"
     items = [{"id": it["id"], "type": it["type"], "text": it["text"], "speaker": it.get("speaker") or "",
-              "t": round(start[it["block"]], 2) if it.get("block") in start else None}
+              "t": times.get(str(it["id"])) if sync == "ok" else (round(start[it["block"]], 2) if it.get("block") in start else None)}
              for it in an["items"] if it["type"] in ("narracao", "entrevista")]
-    return {"available": True, "items": items, "scenes": [{"n": sc["n"], "title": sc["title"], "start": sc["start"], "from": a["from"]}
+    return {"available": True, "sync": sync, "message": message, "items": items, "scenes": [{"n": sc["n"], "title": sc["title"], "start": sc["start"], "from": a["from"]}
                                                             for sc in tl["scenes"] for a in an["scenes"] if a["n"] == sc["n"]]}
+
+
+@app.post("/api/episodes/{eid}/review/versions/{vid}/sync")
+def resync_version(eid: str, vid: str):
+    """Volta a ligar o guião ao áudio desta versão (a transcrição já feita é reaproveitada)."""
+    if not re.fullmatch(r"v\d+", vid):
+        raise HTTPException(404)
+    d = ep_dir(eid)
+    if not API_KEY:
+        raise HTTPException(400, "O servidor não tem a chave do Scribe configurada (ELEVENLABS_API_KEY).")
+    _sync_path(d, vid).unlink(missing_ok=True)
+    structure_jobs.submit(run_review_sync, d, vid)
+    return {"ok": True}
 
 
 @app.put("/api/episodes/{eid}/review/versions/{vid}/scenes")
