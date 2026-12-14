@@ -189,9 +189,6 @@ a.btn{text-decoration:none}
 .rv-reply{margin-top:8px;padding:8px 12px;border-radius:10px;background:var(--panel);font-size:14px}
 .rv-act{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .rv-act button{font-size:13px;color:var(--accent);padding:4px 8px;border-radius:8px}@media (hover:hover) and (pointer:fine){.rv-act button:hover{background:var(--hover)}}
-.rv-now{min-height:0;margin:2px 0 8px;padding:0}
-.rv-now div{padding:10px 14px;border-radius:12px;background:var(--accent-soft);color:var(--text);font-size:15px;cursor:pointer}
-.rv-now b{color:var(--accent)}
 .rv-near{margin:8px 0 0;display:flex;flex-direction:column;gap:8px}
 .rv-near .hd{font-size:13px;color:var(--muted)}
 .rv-near .it{padding:10px 12px;border-radius:12px;background:var(--panel);font-size:14px;display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
@@ -248,7 +245,6 @@ a.btn{text-decoration:none}
 .tape-time{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;margin:4px 0 12px}
 .tape-time .tbtn{height:36px;padding:0 14px;border-radius:980px;background:rgba(0,0,0,.08);color:var(--ink);font-size:13px;font-weight:700}
 .tape-time select{height:36px;border-radius:980px;border:0;background:rgba(0,0,0,.08);padding:0 10px;font:inherit;font-size:13px;font-weight:700;color:var(--ink)}
-.tape .rv-now div{background:rgba(0,0,0,.08);color:var(--ink)}.tape .rv-now b{color:var(--ink)}
 .knobs{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:6px}
 .kpan{background:var(--bg2);border-radius:26px;padding:14px;display:grid;place-items:center}
 .knob{position:relative;width:100%;aspect-ratio:1;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;padding:0}
@@ -583,8 +579,6 @@ body{letter-spacing:-.015em}
   .rv-wrap.dir .tape-wave{flex:1;min-height:60px;max-height:210px;height:auto!important;margin:2px calc(var(--pad) * -1)!important}
   .rv-wrap.dir .tape-time{margin:2px 0 4px;font-size:13px}
   .rv-wrap.dir .tape-time .tbtn,.rv-wrap.dir .tape-time select{height:32px;padding:0 10px}
-  .rv-wrap.dir .rv-now{height:36px;margin:0 0 4px;overflow:hidden}
-  .rv-wrap.dir .rv-now div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:8px 12px;font-size:13px}
   .rv-wrap.dir .knobs{display:flex;justify-content:center;gap:30px;margin:2px 0 0}
   .rv-wrap.dir .kpan{background:none;padding:0;width:80px}
   .rv-wrap.dir .knob em{display:none}
@@ -621,7 +615,7 @@ body{letter-spacing:-.015em}
 @media (min-width:641px){
   .rv-wrap.wide{max-width:1360px}
   .tape.cols{display:block;max-width:1360px;padding:34px 44px 40px}
-  .tape.cols .tape-dock{display:grid;grid-template-columns:auto auto 1fr auto;grid-template-areas:"reels clock lbl knobs" "wave wave wave wave" "pan pan pan pan" "time time time time" "now now now now" "bar bar bar bar";column-gap:26px;align-items:center}
+  .tape.cols .tape-dock{display:grid;grid-template-columns:auto auto 1fr auto;grid-template-areas:"reels clock lbl knobs" "wave wave wave wave" "pan pan pan pan" "time time time time" "bar bar bar bar";column-gap:26px;align-items:center}
   .tape.cols .tape-title{grid-area:title;align-items:center;margin-bottom:14px}
   .tape.cols .tape-title h1{font-size:38px!important}
   .tape.cols .tape-title h1 .g{display:inline;margin-left:.35em}
@@ -638,7 +632,6 @@ body{letter-spacing:-.015em}
   .tape.cols .rv-pan{grid-area:pan}
   .tape.cols .reel{width:48px}.tape.cols .tape-clock{font-size:30px}.tape.cols .kpan{width:60px}
   .tape.cols .tape-time{grid-area:time;margin:6px 0 10px}
-  .tape.cols .rv-now{grid-area:now}
   .tape.cols .tape-side{position:static;max-height:none;display:block;margin-top:14px}
   .tape.cols .tape-notes{overflow:visible}
   .tape.cols #rvnotes{display:block}
@@ -678,10 +671,11 @@ body{letter-spacing:-.015em}
 .sp-st{margin:4px 10px 8px;padding:8px 12px;border-radius:12px;background:rgba(0,0,0,.07);font-size:13px;font-weight:600}
 .sp-st.err{background:#fde3e3;color:#7a1414}
 .sp-h{margin:16px 10px 6px;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:rgba(14,34,56,.6)}
-.sp{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:start;margin:0;padding:9px 10px;border-radius:12px;cursor:pointer;font-size:15px;line-height:1.5;transition:background-color .16s ease}
-.sp .sp-t{font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;background:rgba(0,0,0,.1);color:var(--ink);border-radius:980px;padding:2px 8px;margin-top:2px}
+.sp{position:relative;margin:0;padding:6px 10px 6px 58px;border-radius:10px;cursor:pointer;font-size:16px;line-height:1.65;transition:background-color .16s ease}
+.sp .sp-t{position:absolute;left:10px;top:9px;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;color:rgba(14,34,56,.4);transition:color .16s ease}
 .sp .sp-n[hidden]{display:none}
-.sp .sp-n{font-style:normal;font-size:11px;font-weight:800;background:#ff9f0a;color:#111;border-radius:980px;min-width:18px;height:18px;display:grid;place-items:center;margin-top:2px}
+.sp .sp-n{display:inline-block;vertical-align:2px;margin-left:8px;font-style:normal;font-size:10px;font-weight:800;background:#ff9f0a;color:#111;border-radius:980px;min-width:16px;height:16px;line-height:16px;text-align:center;padding:0 4px}
+.sp:hover .sp-t{color:var(--accent)}
 @media (hover:hover) and (pointer:fine){.sp:hover{background:rgba(255,255,255,.7)}}
 @media (min-width:641px){
   .scr-btn:not([hidden]){display:inline-flex}
@@ -1520,7 +1514,6 @@ function renderReview() {
         <div class="rv-pan" id="rvpanw" hidden><input type="range" id="rvpan" min="0" max="1000" value="0" aria-label="Mover a linha do tempo"></div>
         <div class="tape-time"><button class="tbtn" id="rvb10">−10 s</button><select id="rvspd" aria-label="Velocidade"><option value="1">1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="0.75">0,75×</option></select><button class="tbtn" id="rvf10">+10 s</button>
           <div class="zoom" role="group" aria-label="Zoom"><button class="tbtn" id="rvzo" aria-label="Menos zoom">−</button><span id="rvzl">1×</span><button class="tbtn" id="rvzi" aria-label="Mais zoom">+</button></div></div>
-        <div class="rv-now" id="rvnow"></div>
         <div class="knobs"><div class="kpan"><button class="knob k1" aria-label="Ouvir ou pausar"><i class="tick"></i><span class="kic" id="rvplay">${I.play}</span></button></div>
           <div class="kpan"><button class="knob k2${son ? '' : ' gone'}" id="rvnoteknob" aria-label="${son ? 'Próxima nota' : 'Nova nota'}"><i class="tick" style="transform:rotate(40deg)"></i><span class="kic">${son ? I.chevR : I.note}</span></button></div></div>
         ${son ? '' : `<div class="tape-bar" id="rvsheet"><div class="rv-near" id="rvnear"></div>
@@ -1678,9 +1671,17 @@ function bindPlayer(ver) {
     document.getElementById('rvtime').textContent = `${mmss(t)} / ${mmss(dur())}`;
     const stp = document.getElementById('rvnt'), tx = document.getElementById('rvtxt'); if (stp && document.activeElement !== tx) stp.textContent = stampText(t);
     const cur = notes().filter(n => n.t <= t + 0.2).pop(); const id = cur && t - cur.t < 8 ? cur.id : null;
-    const now = document.getElementById('rvnow');
-    if (now) { const sig = id || ''; if (now.dataset.s !== sig) { now.dataset.s = sig; now.innerHTML = cur && id ? `<div data-nowid="${cur.id}">${dchip(cur.author)} ${sceneTag(ver, cur.t)} <b>${mmss(cur.t)}</b> ${esc(cur.text.length > 140 ? cur.text.slice(0, 140) + '…' : cur.text)}</div>` : ''; now.querySelector('[data-nowid]')?.addEventListener('click', () => setActive(cur.id, true)); } }
     if (id !== RV.active && !a.paused) { RV.active = id; paintNotes(); paintPins(); }
+    if (!a.paused && RV.scrubT == null) {        // a lista de notas acompanha o episódio: mostra a última nota até este momento
+      const prev = notes().filter(n => n.t <= t + 0.2).pop(), pid = prev ? prev.id : null;
+      if (pid !== RV.followed) {
+        RV.followed = pid; const el = pid && document.querySelector(`[data-n="${pid}"]`);
+        if (el) {
+          if (isMobile() && document.querySelector('.rv-wrap.dir')) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          else { const dk = document.getElementById('rvdock'), top = dk.getBoundingClientRect().bottom + 12, r = el.getBoundingClientRect(); if (r.top < top || r.bottom > innerHeight - 12) scrollTo({ top: scrollY + r.top - top, behavior: 'smooth' }); }
+        }
+      }
+    }
   };
   function paintNotes() {
     const own = role.mode === 'direcao' ? role.name : null, son = role.mode === 'sonoplastia';
@@ -1783,7 +1784,7 @@ async function bindScript(ver, seek) {
     : synced || ver.source === 'app' ? '' : '<div class="sp-st">Horas aproximadas (vêm do AutoTake, não da voz).</div>';
   box.innerHTML = status() + items.map((it, i) => {
     const h = it.s0 && it.s0.n !== curScene ? (curScene = it.s0.n, `<h4 class="sp-h">Cena ${it.s0.n}${it.s0.title && !/^cena\s*\d+$/i.test(it.s0.title) ? ' · ' + esc(it.s0.title) : ''}</h4>`) : '';
-    return `${h}<p class="sp" data-i="${i}" data-t="${it.at}"><button class="sp-t" tabindex="-1">${mmss(it.at)}</button><span class="sp-x">${it.speaker ? `<b>${esc(it.speaker)}:</b> ` : ''}${esc(it.text)}</span><em class="sp-n" hidden></em></p>`;
+    return `${h}<p class="sp" data-i="${i}" data-t="${it.at}"><span class="sp-t" title="Ouvir a partir daqui">${mmss(it.at)}</span>${it.speaker ? `<b>${esc(it.speaker)}:</b> ` : ''}${esc(it.text)}<em class="sp-n" hidden></em></p>`;
   }).join('');
   const rs = document.getElementById('rvresync'); if (rs) rs.onclick = async () => { rs.disabled = true; try { await api(`/api/episodes/${RV.id}/review/versions/${ver.id}/sync`, { method: 'POST' }); RV.script = null; bindScript(ver, seek); } catch (e) { showErr(e); rs.disabled = false; } };
   if (sc.sync === 'pending') setTimeout(() => { if (document.getElementById('rvscript') === box) { RV.script = null; bindScript(ver, seek); } }, 5000);
