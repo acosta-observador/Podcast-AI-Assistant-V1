@@ -2709,6 +2709,9 @@ def delete_version(eid: str, vid: str):
     d = ep_dir(eid)
     if not re.fullmatch(r"v\d+", vid):
         raise HTTPException(404)
+    cur = _version(read_review(d), vid)
+    if cur and cur.get("state") != "erro":     # versões e notas guardam-se; só se apaga o episódio inteiro
+        raise HTTPException(400, "As versões e as notas guardam-se. Para as apagar, apaga o episódio.")
 
     def apply(rv):
         rv["versions"] = [v for v in rv["versions"] if v["id"] != vid]

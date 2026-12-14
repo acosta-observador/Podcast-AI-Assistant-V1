@@ -982,7 +982,7 @@ function side(active) {
   return `<aside class="side">
     <a class="logo" href="#/"><i>${I.logo}</i><span>Podcast Plus<em>AI Assistant</em></span></a>
     <div class="proj-n"><b>${esc(PROJECT.name)}</b><a class="back" href="#/" style="padding:0;font-size:13px">Mudar de projeto</a></div>
-    ${it('autotake', '#/autotake', I.wave, 'AutoTake')}${it('indic', '#/indicacoes', I.doc, 'Indicações de Guião')}${it('estrutura', '#/estrutura', I.layers, 'Esqueleto')}${it('notas', '#/notas', I.note, 'Revisão de Guião')}
+    ${it('autotake', '#/autotake', I.wave, 'AutoTake')}${it('indic', '#/indicacoes', I.doc, 'Indicações de Guião')}${it('estrutura', '#/estrutura', I.layers, 'Esqueleto')}${it('notas', '#/notas', I.note, 'Revisão de Episódios')}
     <p class="sec">Mais</p>${it('geral', '#/projeto/' + PROJECT.id, I.grid, 'Episódios')}${it('espaco', '#/espaco', I.disk, 'Espaço do servidor')}
     <div class="who"><span>Perfil: <b>Sonoplastia</b></span><a href="#" onclick="switchRole();return false">Mudar</a>${S.me?.admin ? '<a href="#/admin" style="margin-left:10px">Admin</a>' : ''}<a href="/auth/logout" style="margin-left:10px">Sair</a></div>
   </aside>`;
@@ -1160,7 +1160,7 @@ async function notesHome() {
 /* ---------- Indicações Sonoplastia: a Redação escreve por cena, a Sonoplastia lê antes de editar ---------- */
 const IN = { id: null, data: null, comp: null, all: false, poll: null, showSug: false, sugOpen: new Set() };
 const anRunning = a => a.status === 'a sugerir sons' || a.status === 'a resumir cenas';
-const dirTabs = a => `<div class="dtabs"><a class="${a === 'ind' ? 'on' : ''}" href="#/indicacoes">Indicações de Guião</a><a class="${a === 'rev' ? 'on' : ''}" href="#/direcao">Revisão de Guião</a></div>`;
+const dirTabs = a => `<div class="dtabs"><a class="${a === 'ind' ? 'on' : ''}" href="#/indicacoes">Indicações de Guião</a><a class="${a === 'rev' ? 'on' : ''}" href="#/direcao">Revisão de Episódios</a></div>`;
 const inShell = html => { const r = getRole(); return r.mode === 'direcao' ? dirTop(r) + `<div class="wrap">${dirTabs('ind')}${html}</div>` : shell('indic', `<div class="wrap">${html}</div>`); };
 const jsonOpts = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
@@ -1504,7 +1504,7 @@ function renderReview() {
     const cols = (window.innerWidth - (son ? 260 : 0)) >= 900;
     body = `<div class="tape${cols ? ' cols' : ''}" id="rvtape"><div class="tape-main">
         <div class="tape-title"><h1>${esc(first)}<span class="g">${esc(rest)}</span></h1>
-          <select id="rvver" class="tape-ver" aria-label="Versão">${ready.map(v => `<option value="${v.id}" ${v.id === ver.id ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select></div>
+          <select id="rvver" class="tape-ver" aria-label="Versão">${ready.map(v => { const nn = rv.notes.filter(x => x.version === v.id).length; return `<option value="${v.id}" ${v.id === ver.id ? 'selected' : ''}>${esc(v.label)}${nn ? ` · ${nn} ${pl(nn, 'nota', 'notas')}` : ''}${v.id === ready[ready.length - 1].id && ready.length > 1 ? ' · a mais recente' : ''}</option>`; }).join('')}</select></div>
         <div class="tape-dock" id="rvdock">
         <div class="reels"><div class="reel">${REEL_SVG}</div><div class="reel rev">${REEL_SVG}</div></div>
         <div class="tape-clock" id="rvtime">0:00 / ${mmss(ver.duration || 0)}</div>
@@ -1541,7 +1541,7 @@ function renderVersions() {
     ${rv.versions.length ? rv.versions.map(v => `<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);margin-top:8px;flex-wrap:wrap">
       <span style="flex:1;min-width:160px"><b>${esc(v.label)}</b> <span class="note">${v.source === 'app' ? 'gerada pela app' : 'carregada'}${v.duration ? ' · ' + mmss(v.duration) : ''}</span></span>
       ${v.state === 'pronto' ? `<span class="pill ok">Pronta</span>` : v.state === 'erro' ? `<span class="pill warn" title="${esc(v.message)}">Erro</span>` : `<span class="pill run">${esc(v.state)}…</span>`}
-      <button class="chip" data-delv="${v.id}">Apagar</button></div>`).join('') : '<p class="note" style="margin:6px 0 0">Ainda não há versões.</p>'}
+      ${v.state === 'erro' ? `<button class="chip" data-delv="${v.id}">Apagar</button>` : ''}</div>`).join('') : '<p class="note" style="margin:6px 0 0">Ainda não há versões.</p>'}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)">
       <input type="text" id="vlabel" placeholder="Nome da versão (opcional)" style="height:36px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 12px;font:inherit;color:var(--text);min-width:200px">
       <label class="btn blue" style="cursor:pointer">${I.dl}Nova versão (áudio final)<input type="file" id="vfile" accept="audio/*,.wav,.mp3,.m4a,.aif,.aiff,.flac" hidden></label>
@@ -1550,7 +1550,7 @@ function renderVersions() {
       <span class="note" id="vnote"></span></div></div>`;
   box.querySelectorAll('[data-delv]').forEach(b => holdDelete(b, async () => {
     await api(`/api/episodes/${RV.id}/review/versions/${b.dataset.delv}`, { method: 'DELETE' }).catch(showErr); loadReview();
-  }, 'Apagar esta versão e as notas que lhe pertencem?'));
+  }, 'Apagar esta versão que falhou?'));
   document.getElementById('vfile').onchange = e => {
     const f = e.target.files[0]; if (!f) return;
     const fd = new FormData(); fd.append('audio', f); fd.append('label', document.getElementById('vlabel').value); fd.append('by', 'Sonoplastia');
