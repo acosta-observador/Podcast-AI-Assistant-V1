@@ -291,7 +291,8 @@ a.btn{text-decoration:none}
 .tape .rv-agree.on{background:var(--accent);color:#fff}
 .tape .rv-act button{color:var(--ink);font-weight:600}@media (hover:hover) and (pointer:fine){.tape .rv-act button:hover{background:rgba(0,0,0,.08)}}
 .tape .rv-mine{color:var(--ink);background:rgba(0,0,0,.1);border-radius:980px;padding:1px 8px}
-.tape .rv-note.on{background:rgba(0,0,0,.08)}.tape .rv-note.feita .rv-text{color:rgba(0,0,0,.5)}
+.tape .rv-note.on{background:#fff;box-shadow:inset 5px 0 0 var(--accent),0 2px 14px rgba(14,34,56,.12);position:relative}
+.rv-note{transition:background-color .25s ease,box-shadow .25s ease}.tape .rv-note.feita .rv-text{color:rgba(0,0,0,.5)}
 .tape .rv-edit,.tape-notes textarea{background:var(--disc)!important;color:var(--ink)!important;border:0!important}
 .tape-notes .btn{background:rgba(0,0,0,.1);color:var(--ink);border:0}.tape-notes .btn.blue{background:var(--accent);color:#fff}
 .tape .pill.ok{background:rgba(31,138,58,.18);color:#1b6e30}
@@ -1670,8 +1671,8 @@ function bindPlayer(ver) {
 
     document.getElementById('rvtime').textContent = `${mmss(t)} / ${mmss(dur())}`;
     const stp = document.getElementById('rvnt'), tx = document.getElementById('rvtxt'); if (stp && document.activeElement !== tx) stp.textContent = stampText(t);
-    const cur = notes().filter(n => n.t <= t + 0.2).pop(); const id = cur && t - cur.t < 8 ? cur.id : null;
-    if (id !== RV.active && !a.paused) { RV.active = id; paintNotes(); paintPins(); }
+    const cur = notes().filter(n => n.t <= t + 0.2).pop(); const id = cur ? cur.id : null;
+    if (id !== RV.active && !RV.editing && !RV.replying) { RV.active = id; paintNotes(); paintPins(); }
     if (!a.paused && RV.scrubT == null) {        // a lista de notas acompanha o episódio: mostra a última nota até este momento
       const prev = notes().filter(n => n.t <= t + 0.2).pop(), pid = prev ? prev.id : null;
       if (pid !== RV.followed) {
