@@ -621,7 +621,7 @@ body{letter-spacing:-.015em}
 @media (min-width:641px){
   .rv-wrap.wide{max-width:1360px}
   .tape.cols{display:block;max-width:1360px;padding:34px 44px 40px}
-  .tape.cols .tape-dock{display:grid;grid-template-columns:auto auto 1fr auto;grid-template-areas:"reels clock lbl knobs" "wave wave wave wave" "pan pan pan pan" "time time time time" "now now now now";column-gap:26px;align-items:center}
+  .tape.cols .tape-dock{display:grid;grid-template-columns:auto auto 1fr auto;grid-template-areas:"reels clock lbl knobs" "wave wave wave wave" "pan pan pan pan" "time time time time" "now now now now" "bar bar bar bar";column-gap:26px;align-items:center}
   .tape.cols .tape-title{grid-area:title;align-items:center;margin-bottom:14px}
   .tape.cols .tape-title h1{font-size:38px!important}
   .tape.cols .tape-title h1 .g{display:inline;margin-left:.35em}
@@ -645,6 +645,11 @@ body{letter-spacing:-.015em}
 }
 @media (min-width:641px) and (max-width:1100px){.tape.cols #rvnotes{grid-template-columns:1fr}}
 
+@media (min-width:641px){
+  .tape-dock .tape-bar{grid-area:bar;position:static;padding:8px 0 0;background:transparent;box-shadow:none}
+  .tape-dock .tape-bar .tb-row,.tape-dock .tape-bar .rv-near{max-width:none}
+  .tape-dock .tape-bar .rv-near{max-height:18vh}
+}
 /* ---------- Revisão: player fixo no topo, zoom, ver de quem, guião ao lado ---------- */
 .tape-main{display:contents}
 .tape-dock{position:sticky;top:var(--stick,0px);z-index:20;background:var(--bg1);padding-bottom:4px}
@@ -669,13 +674,12 @@ body{letter-spacing:-.015em}
 .rv-w:active{transform:scale(.96)}
 .scr-btn,.scr-btn[hidden]{display:none}
 .tape-script[hidden]{display:none}
-.tape-script{background:var(--bg2);border-radius:22px;padding:10px 8px 18px;margin-top:14px;color:var(--ink);position:relative}
+.tape-script{overscroll-behavior:contain;background:var(--bg2);border-radius:22px;padding:10px 8px 18px;margin-top:14px;color:var(--ink);position:relative}
 .sp-st{margin:4px 10px 8px;padding:8px 12px;border-radius:12px;background:rgba(0,0,0,.07);font-size:13px;font-weight:600}
 .sp-st.err{background:#fde3e3;color:#7a1414}
 .sp-h{margin:16px 10px 6px;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:rgba(14,34,56,.6)}
 .sp{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:start;margin:0;padding:9px 10px;border-radius:12px;cursor:pointer;font-size:15px;line-height:1.5;transition:background-color .16s ease}
 .sp .sp-t{font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;background:rgba(0,0,0,.1);color:var(--ink);border-radius:980px;padding:2px 8px;margin-top:2px}
-.sp.on{background:#fff;box-shadow:0 0 0 2px var(--accent)}
 .sp .sp-n[hidden]{display:none}
 .sp .sp-n{font-style:normal;font-size:11px;font-weight:800;background:#ff9f0a;color:#111;border-radius:980px;min-width:18px;height:18px;display:grid;place-items:center;margin-top:2px}
 @media (hover:hover) and (pointer:fine){.sp:hover{background:rgba(255,255,255,.7)}}
@@ -1519,14 +1523,13 @@ function renderReview() {
         <div class="rv-now" id="rvnow"></div>
         <div class="knobs"><div class="kpan"><button class="knob k1" aria-label="Ouvir ou pausar"><i class="tick"></i><span class="kic" id="rvplay">${I.play}</span></button></div>
           <div class="kpan"><button class="knob k2${son ? '' : ' gone'}" id="rvnoteknob" aria-label="${son ? 'Próxima nota' : 'Nova nota'}"><i class="tick" style="transform:rotate(40deg)"></i><span class="kic">${son ? I.chevR : I.note}</span></button></div></div>
-        </div></div>
+        ${son ? '' : `<div class="tape-bar" id="rvsheet"><div class="rv-near" id="rvnear"></div>
+        <form class="tb-row" id="rvform" autocomplete="off"><span class="tb-stamp" id="rvnt">0:00</span>
+          <input type="text" id="rvtxt" placeholder="Escreve uma nota…" enterkeyhint="send" autocapitalize="sentences" autocomplete="off">
+          <button type="submit" class="tb-send" id="rvadd" aria-label="Adicionar nota"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg><span>Adicionar</span></button></form></div>`}</div></div>
       <div class="tape-body" id="rvbody"><div class="tape-side" id="rvside"><div class="card tape-notes" id="rvnotesbox"><div class="tape-nh"><b id="rvcount"></b><button class="tape-x" id="rvnclose" aria-label="Fechar notas">×</button>
         <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="chip" data-f="todas">Todas</button><button class="chip" data-f="abertas">Abertas</button>${son ? '' : '<button class="chip" data-f="minhas">Minhas</button>'}<button class="chip scr-btn" id="rvscriptbtn" hidden>Guião</button></div></div><div class="rv-who" id="rvwho"></div><div id="rvnotes"></div></div></div>
       <aside class="tape-script" id="rvscript" hidden aria-label="Guião"></aside></div>
-      ${son ? '' : `<div class="tape-bar" id="rvsheet"><div class="rv-near" id="rvnear"></div>
-        <form class="tb-row" id="rvform" autocomplete="off"><span class="tb-stamp" id="rvnt">0:00</span>
-          <input type="text" id="rvtxt" placeholder="Escreve uma nota…" enterkeyhint="send" autocapitalize="sentences" autocomplete="off">
-          <button type="submit" class="tb-send" id="rvadd" aria-label="Adicionar nota"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg><span>Adicionar</span></button></form></div>`}
     </div>`;
   } else {
     body = `<h1 class="page-t" style="font-size:30px">${esc(d.meta.title)}</h1><div class="card empty" style="margin-top:20px">${rv.versions.some(v => v.state !== 'pronto' && v.state !== 'erro') ? 'A versão está a ser preparada…' : (son ? 'Ainda não há nenhuma versão para a Redação ouvir. Carrega uma acima.' : 'Ainda não há versão deste episódio para ouvir.')}</div>`;
@@ -1671,7 +1674,7 @@ function bindPlayer(ver) {
     head.style.left = Math.max(0, Math.min(100, p)) + '%'; head.style.display = p < 0 || p > 100 ? 'none' : '';
     const zl = document.getElementById('rvzl'); if (zl) zl.textContent = (Math.round(RV.z * 10) / 10).toString().replace('.', ',') + '×';
     const pw = document.getElementById('rvpanw'), pr = document.getElementById('rvpan'); if (pw) { pw.hidden = RV.z <= 1.01; if (!pw.hidden && document.activeElement !== pr) pr.value = vw.dur > vw.span ? vw.t0 / (vw.dur - vw.span) * 1000 : 0; }
-    RV.scriptTick && RV.scriptTick(t);
+
     document.getElementById('rvtime').textContent = `${mmss(t)} / ${mmss(dur())}`;
     const stp = document.getElementById('rvnt'), tx = document.getElementById('rvtxt'); if (stp && document.activeElement !== tx) stp.textContent = stampText(t);
     const cur = notes().filter(n => n.t <= t + 0.2).pop(); const id = cur && t - cur.t < 8 ? cur.id : null;
@@ -1791,16 +1794,9 @@ async function bindScript(ver, seek) {
     RV.data.review.notes.filter(n => n.version === ver.id && !RV.hide.has(n.author)).forEach(n => { const k = idxAt(n.t); if (k >= 0) c[k]++; });
     box.querySelectorAll('.sp').forEach((el, i) => { const e = el.querySelector('.sp-n'); e.hidden = !c[i]; e.textContent = c[i]; });
   };
-  let cur = -1;
-  RV.scriptTick = t => {
-    if (box.hidden) return; const k = idxAt(t); if (k === cur) return; cur = k;
-    box.querySelectorAll('.sp.on').forEach(x => x.classList.remove('on'));
-    const el = box.querySelector(`.sp[data-i="${k}"]`); if (!el) return; el.classList.add('on');
-    if (el.offsetTop < box.scrollTop + 20 || el.offsetTop + el.offsetHeight > box.scrollTop + box.clientHeight - 20) box.scrollTo({ top: Math.max(0, el.offsetTop - box.clientHeight / 3), behavior: 'smooth' });
-  };
   const apply = () => {
     const on = RV.showScript && !isMobile(); box.hidden = !on; tape.classList.toggle('sc-on', on); btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', on);
-    if (on) { RV.scriptMarks(); cur = -1; RV.scriptTick(document.getElementById('rvaudio').currentTime || 0); }
+    if (on) RV.scriptMarks();
     metrics();
   };
   btn.hidden = false; btn.onclick = () => { RV.showScript = !RV.showScript; rvSave(); apply(); };
@@ -2846,7 +2842,7 @@ const Demo = {
     if (/\/review\/versions\/v1\/scenes$/.test(path)) return JSON.parse(opts.body).scenes;
     if (path === '/api/episodes/demo/review') return { meta: this.ep.meta, directors: ['Miguel', 'Sara', 'Tânia', 'João', 'Raquel'], can_mix: true, review: { versions: [{ id: 'v1', label: 'Versão 1', created: Date.now() / 1000, source: 'upload', by: 'Sonoplastia', state: 'pronto', duration: 1800, scenes: [{ n: 1, title: '', start: 0 }, { n: 2, title: '', start: 420 }, { n: 3, title: '', start: 900 }, { n: 4, title: '', start: 1400 }] }],
       notes: [{ id: 'n1', version: 'v1', t: 332.4, text: 'Ouve-se um tiro e não é suposto.', author: 'Miguel', status: 'aberta' }, { id: 'n2', version: 'v1', t: 65, text: 'A música está demasiado alta por cima da voz.', author: 'Sara', status: 'feita', done_by: 'Sonoplastia', reply: 'Baixei 4 dB.', reply_by: 'Sonoplastia' }, { id: 'n3', version: 'v1', t: 910, text: 'Falta uma pausa antes da entrevista.', author: 'Raquel', status: 'aberta' }, { id: 'n4', version: 'v1', t: 340, text: 'Aqui também há um som estranho.', author: 'Sara', status: 'aberta' }, { id: 'n5', version: 'v1', t: 351, text: 'Cortar meio segundo.', author: 'Raquel', status: 'aberta' }, { id: 'n6', version: 'v1', t: 347, text: 'Baixar o ambiente.', author: 'Miguel', status: 'aberta' }, { id: 'n7', version: 'v1', t: 1200, text: 'Boa transição.', author: 'Tânia', status: 'aberta' }] } };
-    if (path === '/api/episodes/demo/review/script') { const tx = ['A porta abriu-se devagar e o homem entrou.', 'Lá fora chovia sem parar.', 'Ninguém o esperava naquela noite.', 'Os cães ladraram ao longe.', 'Nunca mais se soube dele.']; return { available: true, scenes: [1, 2, 3, 4].map(n => ({ n, title: 'Cena ' + n, start: [0, 420, 900, 1400][n - 1], from: n * 10 })), items: Array.from({ length: 24 }, (_, i) => ({ id: Math.floor(i / 6 + 1) * 10 + 1 + i % 6, type: 'narracao', speaker: '', text: tx[i % 5] + ' ' + tx[(i + 2) % 5], t: Math.floor(i / 6) * 450 + (i % 6) * 70 })) }; }
+    if (path.startsWith('/api/episodes/demo/review/script')) { const tx = ['A porta abriu-se devagar e o homem entrou.', 'Lá fora chovia sem parar.', 'Ninguém o esperava naquela noite.', 'Os cães ladraram ao longe.', 'Nunca mais se soube dele.']; return { available: true, sync: 'ok', scenes: [1, 2, 3, 4].map(n => ({ n, title: 'Cena ' + n, start: [0, 420, 900, 1400][n - 1], from: n * 10 })), items: Array.from({ length: 24 }, (_, i) => ({ id: Math.floor(i / 6 + 1) * 10 + 1 + i % 6, type: 'narracao', speaker: '', text: tx[i % 5] + ' ' + tx[(i + 2) % 5], t: Math.floor(i / 6) * 450 + (i % 6) * 70 })) }; }
     if (path === '/api/episodes/demo/review/versions/v1/peaks') return { n: 3600, peaks: Array.from({ length: 3600 }, (_, i) => Math.round(Math.max(8, Math.min(100, 20 + 40 * Math.abs(Math.sin(i / 17)) * Math.abs(Math.sin(i / 230)) + 25 * Math.abs(Math.sin(i * 1.7)))))) };
     if (path === '/api/episodes/demo/maestro') return this.maestro();
     if (path === '/api/episodes/demo/analysis') return this.analysis();
