@@ -209,7 +209,7 @@ def mix_track(items: list[dict], total: float, dst: Path) -> None:
     import wave
     sr, win = 44100, 44100 * 20
     n_total = int(total * sr) + 1
-    todo = sorted(({"file": it["file"], "s0": int(max(0.0, it["start"]) * sr), "gain": float(it["gain"])} for it in items), key=lambda c: c["s0"])
+    todo = sorted(({"file": it["file"], "s0": int(max(0.0, it["start"]) * sr), "gain": float(it["gain"]), "fin": float(it.get("fin") or 0), "fout": float(it.get("fout") or 0)} for it in items), key=lambda c: c["s0"])
     active: list[dict] = []
     nxt = 0
     with wave.open(str(dst), "wb") as w:
@@ -222,6 +222,13 @@ def mix_track(items: list[dict], total: float, dst: Path) -> None:
                 c = todo[nxt]
                 nxt += 1
                 c["x"] = _decode_stereo(c["file"], sr) * c["gain"]
+                n = len(c["x"])
+                k = min(int(c["fin"] * sr), n)                                    # fades de entrada e saída (ambientes)
+                if k > 1:
+                    c["x"][:k] *= np.linspace(0.0, 1.0, k, dtype=np.float32)[:, None]
+                k = min(int(c["fout"] * sr), n)
+                if k > 1:
+                    c["x"][n - k:] *= np.linspace(1.0, 0.0, k, dtype=np.float32)[:, None]
                 active.append(c)
             buf = np.zeros((b - a, 2), dtype=np.float32)
             keep = []

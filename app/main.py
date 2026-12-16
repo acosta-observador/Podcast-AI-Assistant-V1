@@ -492,15 +492,20 @@ def struct_path(d: Path) -> Path:
 
 def read_struct(d: Path) -> dict:
     st = read_json(struct_path(d), {"status": None, "message": "", "done": 0, "total": 0, "scene": None, "clips": []})
+    old = st.get("lv", 1) < sounddesign.LANES_VERSION       # numeração antiga das faixas (5 de efeitos, 1 de ambiente, 2 de música)
     for c in st["clips"]:
         if c.get("kind") == "music":
-            if c.get("lane") not in (sounddesign.MUSIC_LANE, sounddesign.MUSIC_LANE2):
-                c["lane"] = sounddesign.MUSIC_LANE    # versões antigas tinham menos faixas
+            if old:
+                c["lane"] = sounddesign.MUSIC_LANE2 if c.get("lane") == 7 else sounddesign.MUSIC_LANE
+            elif c.get("lane") not in (sounddesign.MUSIC_LANE, sounddesign.MUSIC_LANE2):
+                c["lane"] = sounddesign.MUSIC_LANE
         elif c.get("kind") == "ambience":
-            c["lane"] = sounddesign.AMB_LANE
+            if old or not sounddesign.AMB_LANE <= c.get("lane", -1) < sounddesign.AMB_LANE + sounddesign.N_AMB_LANES:
+                c["lane"] = sounddesign.AMB_LANE
         else:
             c["lane"] = min(c.get("lane", 0), sounddesign.N_SFX_LANES - 1)
         c.setdefault("scene", 1)
+    st["lv"] = sounddesign.LANES_VERSION
     return st
 
 
@@ -573,6 +578,7 @@ def run_structure(d: Path, scene: int) -> None:
             mine = lambda c: c.get("scene") == scene and c.get("src") != "maestro"     # as músicas do Maestro ficam
             for old in [c for c in st["clips"] if mine(c)]:
                 (d / "sd" / f"{old['id']}.mp3").unlink(missing_ok=True)
+            (d / "sd" / f"{old['id']}.alt.mp3").unlink(missing_ok=True)
             st["clips"] = [c for c in st["clips"] if not mine(c)]
             nxt = st.get("next", 1 + max([int(c["id"][1:]) for c in st["clips"]] or [0]))
             for c in cues:
@@ -1225,9 +1231,16 @@ def analysis_path(d: Path) -> Path:
     return d / "analysis.json"
 
 
+SEQ_RE = re.compile(r"^(depois|then)\s*:", re.I)
+
+
 def _line_of(i: dict) -> str:
     """Uma indicação → uma linha de som (a que a Estrutura Plus entende): 'música: …', 'ambiente: …' ou 'efeito @ frase do guião'."""
     t = re.sub(r"\s+", " ", i.get("text", "")).strip()
+    if i.get("seq") and not SEQ_RE.match(t):
+        t = "depois: " + t
+    if i.get("spot") and not re.match(r"^(pontual|spot)\s*:", t, re.I):
+        t = "pontual: " + t
     if i.get("cat") == "musica":
         return "música: " + t
     if i.get("cat") == "ambiente":
@@ -1355,7 +1368,7 @@ def run_summaries(d: Path, force: bool) -> None:
         update_analysis(d, lambda an: an.update(status="erro", message=err))
 
 
-def run_suggest(d: Path, todo: list[int], notes: dict) -> None:
+def run_suggest(d: Path, todo: list[int], notes: dict, density: str = "normal") -> None:
     """O Claude sugere as linhas de som de cada cena (3 de cada vez). Antes, resume as cenas se ainda não houver resumos."""
     try:
         guide = sounddesign.load_guide(GUIDE_PATH)
@@ -1370,7 +1383,7 @@ def run_suggest(d: Path, todo: list[int], notes: dict) -> None:
         def work(n):
             an = load_analysis(d)
             try:
-                got = analysis_tools.suggest_scene(an, n, ANTHROPIC_KEY, guide, notes.get(str(n), ""))
+                got = analysis_tools.suggest_scene(an, n, ANTHROPIC_KEY, guide, notes.get(str(n), ""), density)
                 err = ""
             except Exception as e:
                 traceback.print_exc()
@@ -1387,7 +1400,8 @@ def run_suggest(d: Path, todo: list[int], notes: dict) -> None:
                             k = ind.get("next", 1)
                             ind["next"] = k + 1
                             it = {"id": f"i{k}", "scene": n, "item": iid, "text": l["text"], "author": "Claude", "created": time.time() + k / 1000,
-                                  "cat": {"music": "musica", "ambience": "ambiente"}.get(l["kind"], "efeitos"), "status": "sugestao", "src": "claude", "reply": ""}
+                                  "cat": {"music": "musica", "ambience": "ambiente"}.get(l["kind"], "efeitos"), "status": "sugestao", "src": "claude", "reply": "",
+                                  **({"seq": True} if l.get("seq") else {}), **({"spot": True} if l.get("spot") else {})}
                             if l["anchor"]:
                                 it.update(quote=l["anchor"], occ=0, part=0)
                             ind["items"].append(it)
@@ -1478,7 +1492,7 @@ def put_brief(eid: str, body: dict = Body(...)):
 
 @app.post("/api/episodes/{eid}/analysis/run")
 def suggest_endpoint(eid: str, body: dict = Body(default={})):
-    """Corpo: {"scene": n | "all", "replace": bool, "notes": "..."}. Sugere sons (substitui o texto da cena)."""
+    """Corpo: {"scene": n | "all", "replace": bool, "notes": "...", "density": "seco" | "normal" | "rico"}. Sugere sons."""
     d = ep_dir(eid)
     if not ANTHROPIC_KEY:
         raise HTTPException(400, "O servidor não tem a chave da Anthropic configurada (ANTHROPIC_API_KEY).")
@@ -1498,7 +1512,8 @@ def suggest_endpoint(eid: str, body: dict = Body(default={})):
         notes[str(todo[0])] = str(body["notes"])[:2000]
         update_analysis(d, lambda a: a.setdefault("notes", {}).__setitem__(str(todo[0]), notes[str(todo[0])]))
     update_analysis(d, lambda a: a.update(status="a sugerir sons", message="", done=0, total=len(todo)))
-    analysis_jobs.submit(run_suggest, d, todo, notes)
+    density = body.get("density") if body.get("density") in ("seco", "normal", "rico") else "normal"
+    analysis_jobs.submit(run_suggest, d, todo, notes, density)
     return {"ok": True, "scenes": todo}
 
 
@@ -1803,6 +1818,7 @@ def sync_maestro_scene(d: Path, n: int) -> int:
     def apply(st):
         for old in [c for c in st["clips"] if c.get("src") == "maestro" and c.get("scene") == n]:
             (d / "sd" / f"{old['id']}.mp3").unlink(missing_ok=True)
+            (d / "sd" / f"{old['id']}.alt.mp3").unlink(missing_ok=True)
         st["clips"] = [c for c in st["clips"] if not (c.get("src") == "maestro" and c.get("scene") == n)]
         nxt = st.get("next", 1 + max([int(c["id"][1:]) for c in st["clips"]] or [0]))
         for p in pieces:
@@ -1957,8 +1973,9 @@ def add_clip(eid: str, body: dict = Body(...)):
     blk = next((b["block"] for b in tl["blocks"] if b["start"] <= start <= b["end"] + GAP_BETWEEN_BLOCKS),
                max([b["block"] for b in tl["blocks"] if b["start"] <= start] or [1]))
     scene = next((x["n"] for x in tl["scenes"] if x["start"] - 1 <= start <= x["end"] + 3), 1)
-    lane = {"ambience": sounddesign.AMB_LANE, "music": sounddesign.MUSIC_LANE}.get(
-        kind, min(max(int(body.get("lane", 0)), 0), sounddesign.N_SFX_LANES - 1))
+    want = int(body.get("lane", 0))
+    lane = (min(max(want, sounddesign.AMB_LANE), sounddesign.AMB_LANE + sounddesign.N_AMB_LANES - 1) if kind == "ambience"
+            else sounddesign.MUSIC_LANE if kind == "music" else min(max(want, 0), sounddesign.N_SFX_LANES - 1))
     sp = sounddesign.simple_prompt(text, ANTHROPIC_KEY, kind)
     made = {}
 
@@ -2016,6 +2033,7 @@ def clear_structure(eid: str, body: dict = Body(default={})):
     update_struct(d, apply)
     for cid in gone:
         (d / "sd" / f"{cid}.mp3").unlink(missing_ok=True)
+        (d / "sd" / f"{cid}.alt.mp3").unlink(missing_ok=True)
     return {"ok": True, "removed": len(gone)}
 
 
@@ -2026,14 +2044,41 @@ async def regenerate_clip(eid: str, cid: str, request: Request):
     if not any(c["id"] == cid for c in read_struct(d)["clips"]):
         raise HTTPException(404)
 
+    cur, alt = d / "sd" / f"{cid}.mp3", d / "sd" / f"{cid}.alt.mp3"
+
     def apply(st):
         for c in st["clips"]:
             if c["id"] == cid:
+                if cur.exists() and c.get("state") == "gerado":       # guarda a versão anterior: dá para voltar a ela
+                    shutil.copyfile(cur, alt)
+                    c["alt"], c["alt_peaks"] = True, c.get("peaks", [])
                 c["state"] = "a gerar"
                 if body.get("prompt"):
                     c["prompt"] = str(body["prompt"])[:400]
     update_struct(d, apply)
     structure_jobs.submit(run_clip, d, cid)
+    return {"ok": True}
+
+
+@app.post("/api/episodes/{eid}/structure/clips/{cid}/swap")
+def swap_clip(eid: str, cid: str):
+    """Troca a versão atual do som pela anterior (e vice-versa): 'Outra versão' sem perder a que já havia."""
+    d = ep_dir(eid)
+    if not re.fullmatch(r"c\d+", cid):
+        raise HTTPException(404)
+    cur, alt = d / "sd" / f"{cid}.mp3", d / "sd" / f"{cid}.alt.mp3"
+    if not alt.exists():
+        raise HTTPException(400, "Este som não tem versão anterior")
+    tmp = d / "sd" / f"{cid}.swap.mp3"
+    cur.replace(tmp)
+    alt.replace(cur)
+    tmp.replace(alt)
+
+    def apply(st):
+        for c in st["clips"]:
+            if c["id"] == cid:
+                c["peaks"], c["alt_peaks"] = c.get("alt_peaks", []), c.get("peaks", [])
+    update_struct(d, apply)
     return {"ok": True}
 
 
@@ -2044,14 +2089,15 @@ def delete_clip(eid: str, cid: str):
         raise HTTPException(404)
     update_struct(d, lambda st: st.update(clips=[c for c in st["clips"] if c["id"] != cid]))
     (d / "sd" / f"{cid}.mp3").unlink(missing_ok=True)
+    (d / "sd" / f"{cid}.alt.mp3").unlink(missing_ok=True)
     return {"ok": True}
 
 
 @app.get("/api/episodes/{eid}/structure/clips/{cid}/audio")
-def clip_audio(eid: str, cid: str):
+def clip_audio(eid: str, cid: str, alt: int = 0):
     if not re.fullmatch(r"c\d+", cid):
         raise HTTPException(404)
-    p = ep_dir(eid) / "sd" / f"{cid}.mp3"
+    p = ep_dir(eid) / "sd" / (f"{cid}.alt.mp3" if alt else f"{cid}.mp3")
     if not p.exists():
         raise HTTPException(404, "Áudio ainda não disponível")
     return FileResponse(p, media_type="audio/mpeg")
@@ -2072,7 +2118,8 @@ def _track_items(d: Path, lanes, tl: dict, scene: int | None):
             raise HTTPException(404, "Cena não encontrada")
         t0, t1 = max(0.0, sc["start"] - 1.0), sc["end"] + 1.0
         clips = [c for c in clips if c["start"] + c["dur"] > t0 and c["start"] < t1]
-    items = [{"file": d / "sd" / f"{c['id']}.mp3", "start": c["start"] - t0, "gain": c.get("gain") or 0.8} for c in clips]
+    items = [{"file": d / "sd" / f"{c['id']}.mp3", "start": c["start"] - t0, "gain": c.get("gain") or 0.8,
+              "fin": c.get("fin", 0), "fout": c.get("fout", 0)} for c in clips]
     return items, t1 - t0
 
 
@@ -2827,7 +2874,7 @@ def _aaf_tracks(d: Path, scene: int | None, narration_only: bool = False) -> tup
     clips = repositioned([c for c in read_struct(d)["clips"] if c["state"] == "gerado"], tl)
     for lane, lname in enumerate(sounddesign.LANE_NAMES):
         mine = [{"name": c["label"] or "Som", "src": d / "sd" / f"{c['id']}.mp3", "start": 0.0, "dur": c["dur"], "pos": c["start"] - t0,
-                 "gain": c.get("gain") or 0.8} for c in clips
+                 "gain": c.get("gain") or 0.8, "fin": c.get("fin", 0), "fout": c.get("fout", 0)} for c in clips
                 if c.get("lane") == lane and c["start"] + c["dur"] > t0 and c["start"] < t1 and (d / "sd" / f"{c['id']}.mp3").exists()]
         if mine:
             tracks.append({"name": lname, "clips": [x for x in mine if x["pos"] >= 0]})

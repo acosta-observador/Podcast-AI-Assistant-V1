@@ -20,7 +20,7 @@ from . import audio
 SR = 48000
 
 
-def pcm_wav(src: Path, dst: Path | None, start: float = 0.0, dur: float | None = None, gain: float = 1.0, fade: float = 0.012, bits: int = 16, mono: bool = False) -> int:
+def pcm_wav(src: Path, dst: Path | None, start: float = 0.0, dur: float | None = None, gain: float = 1.0, fade: float = 0.012, bits: int = 16, mono: bool = False, fin: float = 0.0, fout: float = 0.0) -> int:
     """Corta e converte para WAV PCM a 48 kHz, 16 ou 24 bits (cabeçalho simples, sem 'extensible'). Devolve o nº de amostras."""
     try:
         ch = 1 if mono else max(1, min(2, int(audio.probe(src).get("channels") or 1)))
@@ -30,7 +30,8 @@ def pcm_wav(src: Path, dst: Path | None, start: float = 0.0, dur: float | None =
     if gain and abs(gain - 1.0) > 1e-3:
         af.append(f"volume={gain:.3f}")
     if dur:
-        af.append(f"afade=t=in:d={fade},afade=t=out:st={max(0.0, dur - fade * 2):.3f}:d={fade * 2}")
+        fi, fo = max(fade, fin), max(fade * 2, fout)
+        af.append(f"afade=t=in:d={fi},afade=t=out:st={max(0.0, dur - fo):.3f}:d={fo}")
     cmd = ["ffmpeg", "-nostdin", "-v", "error"] + (["-ss", f"{start:.3f}"] if start else []) + ["-i", str(src)] + (["-t", f"{dur:.3f}"] if dur else [])
     cmd += (["-af", ",".join(af)] if af else []) + ["-ac", str(ch), "-ar", str(SR), "-f", "s24le" if bits == 24 else "s16le", "-"]
     p = subprocess.run(cmd, capture_output=True, stdin=subprocess.DEVNULL)
@@ -139,7 +140,7 @@ def build_aaf(dst: Path, name: str, tracks: list[dict], progress=lambda done, to
             for c in t["clips"]:
                 wav = Path(tmp) / "clip.wav"
                 ss, dd, lead = _span(c)
-                n_all = pcm_wav(Path(c["src"]), wav, ss, dd, c.get("gain", 1.0), bits=bits)
+                n_all = pcm_wav(Path(c["src"]), wav, ss, dd, c.get("gain", 1.0), bits=bits, fin=c.get("fin", 0.0), fout=c.get("fout", 0.0))
                 lead_n = int(round(lead * SR))
                 n = min(int(round(c["dur"] * SR)), n_all - lead_n) if lead and c.get("dur") else n_all
                 start = int(round(c["pos"] * SR))
@@ -190,7 +191,7 @@ def build_bwf_zip(dst: Path, name: str, tracks: list[dict], progress=lambda done
             folder = f"{ti:02d} {safe(t['name'])}"
             for ci, c in enumerate(t["clips"], 1):
                 ss, dd, lead = _span(c, max_lead=c["pos"])
-                pcm, ch = pcm_wav(Path(c["src"]), None, ss, dd, c.get("gain", 1.0), bits=bits)
+                pcm, ch = pcm_wav(Path(c["src"]), None, ss, dd, c.get("gain", 1.0), bits=bits, fin=c.get("fin", 0.0), fout=c.get("fout", 0.0))
                 with tempfile.TemporaryDirectory() as tmp:
                     f = Path(tmp) / "c.wav"
                     write_bwf(f, pcm, ch, bits, int(round((c["pos"] - lead) * SR)), c["name"])
@@ -225,7 +226,7 @@ def build_aaf_linked(dst_zip: Path, name: str, tracks: list[dict], progress=lamb
                     fname = f"{ti:02d}-{ci:03d} {safe(c['name'])}.wav"
                     wav = media / fname
                     ss, dd, lead = _span(c)
-                    n_all = pcm_wav(Path(c["src"]), wav, ss, dd, c.get("gain", 1.0), bits=bits, mono=True)
+                    n_all = pcm_wav(Path(c["src"]), wav, ss, dd, c.get("gain", 1.0), bits=bits, mono=True, fin=c.get("fin", 0.0), fout=c.get("fout", 0.0))
                     lead_n = int(round(lead * SR))
                     n = min(int(round(c["dur"] * SR)), n_all - lead_n) if lead and c.get("dur") else n_all
                     meta = {"format": {"filename": str(wav), "format_name": "wav", "format_long_name": "WAV / WAVE (Waveform Audio)"},

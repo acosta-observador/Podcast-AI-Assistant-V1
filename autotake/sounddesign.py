@@ -26,11 +26,15 @@ SFX_MODEL = os.getenv("ELEVEN_SFX_MODEL", "eleven_text_to_sound_v3")      # SFX 
 SFX_FALLBACK_MODEL = "eleven_text_to_sound_v2"
 SFX_INFLUENCE = float(os.getenv("ELEVEN_SFX_INFLUENCE", "0.5"))
 MUSIC_URL = "https://api.elevenlabs.io/v1/music"
-N_SFX_LANES = 5
-AMB_LANE = N_SFX_LANES
-MUSIC_LANE = N_SFX_LANES + 1
-MUSIC_LANE2 = N_SFX_LANES + 2        # stems, stingers e transições do Maestro
-LANE_NAMES = tuple(f"Efeitos {i + 1}" for i in range(N_SFX_LANES)) + ("Ambiente", "Música", "Música 2")
+N_SFX_LANES = 8                    # efeitos: os sons empilhados (camadas) ocupam várias faixas ao mesmo tempo
+N_AMB_LANES = 3                   # ambientes: base, textura e pontuais
+AMB_LANE = N_SFX_LANES            # primeira faixa de ambiente (as seguintes são AMB_LANE + 1 e + 2)
+MUSIC_LANE = N_SFX_LANES + N_AMB_LANES
+MUSIC_LANE2 = MUSIC_LANE + 1      # stems, stingers e transições do Maestro
+LANES_VERSION = 2                 # sobe quando a numeração das faixas muda (ver read_struct)
+
+LANE_NAMES = (tuple(f"Efeitos {i + 1}" for i in range(N_SFX_LANES)) + tuple(f"Ambiente {i + 1}" for i in range(N_AMB_LANES))
+              + ("Música", "Música 2"))
 GUIDE_FILE = Path(__file__).with_name("guia_sound_design.md")
 MAX_CUES = 150
 DEFAULT_GAIN = {"sfx": 0.8, "ambience": 0.65, "music": 0.4}
@@ -352,12 +356,14 @@ def cues_from_claude(raw: list, tl: dict, scene: dict) -> list[dict]:
 
 
 def assign_lanes(cues: list[dict]) -> None:
-    busy: dict[int, list[tuple[float, float]]] = {k: [] for k in range(N_SFX_LANES + 3)}
+    """Efeitos: a primeira faixa livre (as camadas de um mesmo som ficam em faixas diferentes, lado a lado).
+    Ambientes: a faixa da camada ('alane': 0 base, 1 textura, 2 pontuais). Música: a faixa de música."""
+    busy: dict[int, list[tuple[float, float]]] = {k: [] for k in range(MUSIC_LANE2 + 1)}
     for c in sorted(cues, key=lambda x: x["start"]):
         if c["kind"] == "music":
             c["lane"] = MUSIC_LANE
         elif c["kind"] == "ambience":
-            c["lane"] = AMB_LANE
+            c["lane"] = AMB_LANE + max(0, min(N_AMB_LANES - 1, int(c.get("alane", 0))))
         else:
             c["lane"] = next((k for k in range(N_SFX_LANES)
                               if all(c["start"] >= e or c["start"] + c["dur"] <= s0 for s0, e in busy[k])),

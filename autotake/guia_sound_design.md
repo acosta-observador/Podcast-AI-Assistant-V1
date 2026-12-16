@@ -128,7 +128,7 @@ mostra onde e porquê pôr sons; aqui pintas a cena por inteiro, com as quatro c
 
 - **Ambiente contínuo:** cobre a cena do início ao fim (use "until_item" para o fazer), mudando quando o lugar ou a época mudam.
   Só desaparece num silêncio decidido (uma revelação, uma emoção) ou nos excertos de entrevista.
-- **Efeitos:** todos os objetos e ações que o texto nomeia ou sugere fisicamente, cada um com o seu som. Passagens de ação, objetos,
+- **Efeitos:** (cada gesto como sequência e camadas, ponto 11) todos os objetos e ações que o texto nomeia ou sugere fisicamente, cada um com o seu som. Passagens de ação, objetos,
   deslocações e confronto levam um efeito a cada poucos segundos (alvo: um efeito por cada 5 a 8 segundos de narração de ação),
   com foley subtil (passos, portas, papéis, cadeiras, chaves, copos, roupa, canetas, teclas, telefones).
 - **Música:** uma cama por baixo da maior parte das cenas narrativas, com cortes e silêncios decididos, stingers nos fechos e
@@ -146,6 +146,7 @@ A ElevenLabs não melhora prompts: o que importa tem de estar no texto. **Um só
 - Bom: "old rotary desk phone ringing twice in a quiet office, distant, slightly muffled, 1990s".
 - Mau: "door sound" (pobre) e "typewriter followed by phone" (dois sons: faz dois prompts, cada um com o seu momento).
 - Onde o texto nomeia dois objetos, são dois efeitos separados, em momentos e faixas diferentes.
+- Um gesto (abrir uma porta) também são vários sons em sequência: ver o ponto 11.
 
 **Música:** prompts de 20 a 45 palavras, em camadas, como a descrição de uma banda sonora: ritmo ou percussão, harmonia e clima,
 instrumento em destaque com a sua posição na mistura, género ou referência de ecrã, e carácter. Exemplo:
@@ -159,3 +160,30 @@ discreta sob a voz.
 - Música em cama: 0.3 a 0.5.
 - Efeitos de pontuação em primeiro plano: 0.6 a 1.
 - Stingers e pancadas: 0.5 a 0.9.
+
+## 11. Pensar mais fundo: sequências, camadas e ambientes ricos
+
+A ideia mais simples da frase quase nunca chega. Um sonoplasta empilha sons.
+
+**Gestos em sequência.** Um gesto real é uma cadeia de sons, não um som. Escreve cada passo numa linha, com "depois:" nos passos seguintes:
+- Porta a abrir: maçaneta a rodar, trinco a soltar-se, porta pesada a ranger, passos a entrar.
+- Carro a chegar: motor a aproximar-se, travão, porta do carro a abrir, porta a fechar, chaves a tilintar.
+- Telefone: auscultador a levantar, voz abafada, auscultador a pousar.
+- Carta: envelope a rasgar, papel a desdobrar. Elevador: botão, portas a abrir, sinal discreto.
+
+**Camadas simultâneas.** Nos momentos fortes, 2 a 4 sons ao mesmo tempo, cada um noutra gama: o corpo (a pancada), o pormenor
+(o tilintar, o estilhaço) e o espaço (a cauda ou o eco do sítio).
+
+**Ambientes com várias camadas.** Nunca um ambiente é uma linha só. Para cada lugar pergunta: quem está lá, o que fazem, o que se
+ouve perto, o que se ouve longe, o que acontece de vez em quando, o que o espaço faz ao som. Depois escreve:
+- uma BASE contínua ("ambiente:"), larga e estável;
+- uma TEXTURA contínua e diferente ("ambiente:");
+- 1 a 3 PONTUAIS ("pontual:"), sons esporádicos que se espalham pela duração.
+Exemplo, estádio de futebol: base = rugido contínuo e distante de uma multidão de estádio; textura = adeptos a cantar em coro com
+tambores de claque; pontuais = apito de árbitro ao longe, pancada seca de um chuto numa bola, corrida de botas na relva, speaker abafado.
+
+**Densidade.** Seco: 1 som por momento e uma base por lugar. Normal: sequências/camadas nos momentos importantes e base, textura e um
+pontual por lugar. Rico: 3 a 5 sons por momento e ambientes com 3 a 5 camadas (gasta mais créditos).
+
+**Sons que costumam sair mal** (descreve-os de outra forma): vozes e multidões inteligíveis ("murmúrio indistinto, sem palavras"), gritos de
+pânico, choro, sirenes longas, rajadas de tiros, música dentro de efeitos, ranger exagerado ou pancadas "de desenho animado".

@@ -122,22 +122,31 @@ def scenes_for_structure(an: dict, blocks: list[dict]) -> list[dict]:
 
 
 # ---------- linhas de som ----------
+SEQ_PREFIX = re.compile(r"^(depois|then)\s*:\s*", re.I)          # continua logo a seguir ao som da linha anterior (mesmo gesto)
+SPOT_PREFIX = re.compile(r"^(pontual|spot)\s*:\s*", re.I)       # som pontual do lugar, espalhado pela duração do ambiente
+
+
 def parse_lines(text: str) -> list[dict]:
     """Uma linha por som. 'porta pesada a fechar @ A sede da Polícia' fixa o ponto do texto onde entra.
-    'música: piano lento' pede música em vez de um efeito."""
+    'música: piano lento' pede música; 'ambiente: ...' uma cama contínua do lugar; 'pontual: ...' um som esporádico do lugar
+    (apito, buzina ao longe); 'depois: ...' um som que vem logo a seguir ao da linha anterior (maçaneta, depois o ranger da porta)."""
     out = []
     for raw in (text or "").splitlines():
         s = raw.strip().lstrip("-•*·").strip()
         if not s:
             continue
-        kind = "sfx"
+        kind, seq, spot = "sfx", False, False
         if MUSIC_PREFIX.match(s):
             kind, s = "music", MUSIC_PREFIX.sub("", s).strip()
         elif AMB_PREFIX.match(s):
             kind, s = "ambience", AMB_PREFIX.sub("", s).strip()
+        if kind == "sfx" and SEQ_PREFIX.match(s):
+            seq, s = True, SEQ_PREFIX.sub("", s).strip()
+        if kind in ("sfx", "ambience") and SPOT_PREFIX.match(s):
+            kind, spot, s = "ambience", True, SPOT_PREFIX.sub("", s).strip()
         body, _, anchor = s.partition("@")
         if body.strip():
-            out.append({"text": body.strip()[:300], "anchor": anchor.strip()[:120], "kind": kind})
+            out.append({"text": body.strip()[:300], "anchor": anchor.strip()[:120], "kind": kind, "seq": seq, "spot": spot})
     return out
 
 
@@ -158,7 +167,7 @@ def count_lines(an: dict, sc: dict) -> int:
 
 
 def lines_sig(an: dict, sc: dict) -> str:
-    keep = [(iid, [(l["text"], l["anchor"], l["kind"]) for l in ls]) for iid, ls in scene_lines(an, sc).items()]
+    keep = [(iid, [(l["text"], l["anchor"], l["kind"], l["seq"], l["spot"]) for l in ls]) for iid, ls in scene_lines(an, sc).items()]
     return hashlib.md5(json.dumps(keep, ensure_ascii=False).encode()).hexdigest()[:12]
 
 
@@ -229,71 +238,127 @@ def summarize_scenes(an: dict, key: str) -> dict[int, dict]:
 # ---------- linhas de som: sugestões ----------
 SUGGEST_SYSTEM = """És o sonoplasta de um podcast true crime em português (Podcast Plus, Observador). Recebes o texto de UMA cena, parágrafo
 a parágrafo, e sugeres os sons a ir buscar a um gerador de efeitos sonoros (ElevenLabs) para os pôr na linha do tempo.
-Tom: sombrio, tenso, sóbrio e realista. O objetivo é uma cena BEM PREENCHIDA de sons, não uma cena despida.
+Tom: sombrio, tenso, sóbrio e realista. O objetivo é uma cena BEM PREENCHIDA e RICA de sons, como a faz um sonoplasta profissional:
+nunca com a ideia mais simples da frase, sempre com o que realmente se ouviria ali.
 
 Cada parágrafo tem uma etiqueta: NARRAÇÃO (lida pelo narrador) ou ENTREVISTA (excerto de entrevista ou arquivo: não leva sons).
 Só sugeres sons para parágrafos de NARRAÇÃO. Alguns parágrafos mostram "já tem": são sons que já estão escritos; não os repitas,
 acrescenta outros.
 
-Escreve cada som numa linha curta, em português, com 3 a 8 palavras e UM só som, ESPECÍFICO e com personalidade: o material, o estado
-e o lugar importam ("porta de ferro enferrujada de cela" e não "porta"). Exemplos: "porta pesada a fechar",
-"telefone fixo a tocar duas vezes", "carros a buzinar ao longe", "avião a passar", "máquina de escrever", "folhear de jornal",
-"passos em corredor", "carimbo sobre papel", "flashes de máquinas fotográficas", "elevador a abrir". Nunca juntes dois sons na
-mesma linha: faz duas linhas. Depois de " @ " podes pôr 3 a 6 palavras EXATAS do parágrafo onde o som entra
-(ex.: "porta pesada a fechar @ A sede da Polícia"). Sem " @ ", o som entra distribuído ao longo do parágrafo.
+# COMO ESCREVER AS LINHAS (uma linha = um som)
+Cada linha é um só som, em português, 3 a 8 palavras, ESPECÍFICO ("porta de ferro enferrujada de cela", não "porta").
+Depois de " @ " podes pôr 3 a 6 palavras EXATAS do parágrafo onde o som entra. Sem " @ ", o som é distribuído ao longo do parágrafo.
+Há quatro mecanismos, e deves usá-los todos:
 
-DENSIDADE (importante, não sejas tímido):
-- Parágrafo de narração com ação, deslocações, objetos, documentos, pessoas a mexer-se ou confronto: 2 a 4 sons, cada objeto ou ação
-  com o seu.
-- Parágrafo de narração com um lugar, um objeto ou uma ação mencionados de passagem: pelo menos 1 som.
-- Só os parágrafos de pura opinião, análise, datas ou cronologia seca podem ficar sem sons.
-- Uma cena com 10 parágrafos de narração deve sair com pelo menos 15 linhas de som.
-- Quando o texto nomeia um lugar sem nomear objetos, sugere os sons pontuais típicos desse lugar e época: esquadra (telefone a tocar,
-  cadeira a arrastar), redação de jornal dos anos 90 (teclas de máquina de escrever, telefone, papel), parlamento (campainha, passos,
-  murmúrio curto), tribunal (martelo, porta pesada), rua (carro a passar, passos), casa à noite (porta, chaves, tábua a ranger).
+1) SEQUÊNCIA ("depois:"). Um gesto real quase nunca é um som só: é uma sequência. Uma linha que começa por "depois:" entra logo a
+   seguir ao som da linha anterior (sem " @ "). Uma porta a abrir não é só o ranger:
+     maçaneta de porta de madeira a rodar @ abriu a porta
+     depois: trinco metálico a soltar-se
+     depois: porta pesada de madeira a ranger devagar
+     depois: passos lentos a entrar numa sala de madeira
+   Outros: carro a chegar (motor a aproximar-se, travão, porta do carro a abrir e fechar, chaves a tilintar); telefone (levantar
+   o auscultador, voz abafada, pousar); carta (envelope a rasgar, papel a desdobrar); café (chávena a pousar, colher a mexer);
+   elevador (botão, portas a abrir, sinal discreto); mala (fechos, tecido, pancada).
 
-LAYERING (camadas): os momentos importantes da cena (uma entrada num lugar, um impacto, uma descoberta, uma viragem) não levam um
-som só: levam 2 ou 3 sons que acontecem AO MESMO TEMPO e se complementam, cada um com a sua função:
-  1) o corpo, o evento principal ("porta pesada de ferro a bater");
-  2) um detalhe de textura ou de pormenor, noutra gama de frequências ("chaves a tilintar no chão");
-  3) o espaço e a cauda, o que o lugar devolve ("eco longo num corredor de pedra a afastar-se").
-Para as camadas entrarem juntas, escreve as linhas com EXATAMENTE as mesmas palavras depois de " @ ". Cada camada é um som diferente
-(nunca a mesma coisa descrita duas vezes). Usa o "RESUMO DA CENA" e as "Camadas sugeridas" no cabeçalho para decidir onde pôr camadas
-e onde deixar respirar. Num parágrafo calmo, um som só chega.
+2) CAMADAS ("mesmo @"). Dois a quatro sons que acontecem AO MESMO TEMPO e se complementam: escreve as linhas com EXATAMENTE as
+   mesmas palavras depois de " @ ". Cada camada com a sua função e outra gama de frequências:
+   o corpo ("porta de ferro a bater"), o pormenor ("chaves a tilintar no chão") e o espaço/cauda ("eco longo num corredor de pedra").
 
-NÃO sugiras sons de ambiente contínuo (chuva de fundo, trânsito de fundo, sala vazia): o gerador ainda não os faz bem. Sugere sons
-pontuais e concretos. Música: no máximo UMA linha na cena toda, só se a cena a pedir, no parágrafo onde entra, escrita em português
-como uma descrição de banda sonora, com percussão/ritmo, harmonia e clima, um instrumento em destaque, e o género ou referência
-("tipo série policial"): "música: percussão suave a marcar o tempo, harmonia ominosa, tipo série policial, guitarra elétrica escura ao
-longe". Nada de "drone" ou "pulso" vagos.
+3) AMBIENTE ("ambiente:"), uma cama contínua do lugar, escrita no primeiro parágrafo em que o lugar ou a hora mudam (dura até à
+   próxima linha "ambiente:" ou ao fim da cena; só repetes quando o lugar muda). Um ambiente NUNCA é uma linha só. Pensa
+   mais fundo do que a frase: "um estádio de futebol" não é "estádio com adeptos". Para cada lugar responde mentalmente:
+   quem está lá, o que fazem, o que se ouve perto, o que se ouve longe, o que acontece de vez em quando, o que o espaço faz ao som.
+   E escreve:
+   - 1 linha "ambiente:" de BASE (a cama contínua, larga e estável: "ambiente: multidão de estádio, rugido contínuo e distante");
+   - 1 linha "ambiente:" de TEXTURA (outra camada contínua e diferente: "ambiente: adeptos a cantar em coro ao longe, tambores de claque");
+   - 1 a 3 linhas "pontual:" (sons esporádicos do lugar, que o sistema espalha pela duração: "pontual: apito de árbitro ao longe",
+     "pontual: pancada seca de chuto numa bola", "pontual: corrida de botas na relva", "pontual: speaker de estádio abafado").
+   Outros exemplos de pensar fundo: esquadra anos 90 (ventoinha e telefones ao longe; teclas de máquina de escrever, tosse, passos
+   no corredor, porta de gabinete); rua à noite (trânsito distante, vento; cão ao longe, passos, janela a fechar, motor de
+   mota); tribunal (murmúrio de sala, eco de pedra; cadeiras a arrastar, pasta a fechar, martelo, porta pesada); redação de jornal
+   dos anos 90 (teclas, telefones; fotocopiadora, papel, impressora matricial); casa de madrugada (silêncio denso, relógio,
+   frigorífico; tábua a ranger, torneira a pingar).
 
+4) PONTOS ÚNICOS: sons soltos de um objeto ou ação nomeados no texto.
+
+# DENSIDADE (nível pedido no fim da mensagem; se não houver, usa NORMAL)
+- SECO: 1 som por momento; um ambiente de base por lugar e nada mais.
+- NORMAL: os momentos importantes levam sequência ou camadas (2 a 3 linhas); ambiente base + textura e 1 pontual em cada lugar.
+- RICO: os momentos importantes levam 3 a 5 linhas (sequência E camadas); ambiente com base, textura e 2 a 3 pontuais.
+Em qualquer nível: parágrafos de ação, deslocações, objetos, documentos ou confronto levam sons a cada poucos segundos; parágrafos
+de pura opinião, análise, datas ou cronologia seca levam pouco ou nada (só o ambiente a continuar).
+Uma cena com 10 parágrafos de narração deve sair com pelo menos 25 linhas (NORMAL) contando sequências, camadas e ambientes.
+
+# SONS QUE COSTUMAM SAIR MAL NO GERADOR (descreve-os de outra forma)
+- Vozes e multidões inteligíveis: pede sempre "murmúrio indistinto, sem palavras" ou "coro de cânticos distante".
+- Gritos de pânico, choro e risos: evita; mostra a reação por outra via (cadeira a cair, respiração, silêncio).
+- Sirenes e buzinas: só ao longe e curtas. Tiros: um só e seco, com eco; nunca rajadas longas.
+- Instrumentos e música dentro de efeitos: evita.
+- Sons "de banco de efeitos" cómicos (ranger exagerado, pancadas de desenho animado): prefere o som realista e contido.
+
+# REGRAS DE LEITURA
 Lê cada parágrafo literalmente. Só podes sugerir sons de coisas que ACONTECEM fisicamente ou que são típicas do lugar descrito.
 Negações ("não bateu à porta"), hipóteses, perguntas, metáforas e factos só contados de passagem NÃO dão som.
+Usa o "RESUMO DA CENA" e as "Camadas sugeridas" no cabeçalho. Música: no máximo UMA linha na cena toda, só se a cena a pedir,
+no parágrafo onde entra, escrita em português como uma descrição de banda sonora, com percussão/ritmo, harmonia e clima, um
+instrumento em destaque e o género ou referência ("tipo série policial"): "música: percussão suave a marcar o tempo, harmonia
+ominosa, tipo série policial, guitarra elétrica escura ao longe". Nada de "drone" ou "pulso" vagos.
+
 Faz dois passos e devolve-os.
 PASSO 1, "reading": só para os parágrafos que têm uma negação, hipótese, pergunta, metáfora ou facto contado de passagem que
   poderia enganar, escreve {"item": n, "not_happening": ["o que NÃO acontece"]}. Os restantes não entram.
-PASSO 2, "paragraphs": {"item": n, "sounds": ["linha 1", "linha 2"]} para cada parágrafo de NARRAÇÃO com sons.
+PASSO 2, "paragraphs": {"item": n, "sounds": ["linha 1", "linha 2"]} para cada parágrafo de NARRAÇÃO com sons, por ordem de
+  escuta (a ordem das linhas importa por causa de "depois:").
 
 Responde APENAS com JSON: {"reading": [...], "paragraphs": [...]}"""
 
+REFINE_SYSTEM = """És o realizador de som de um podcast true crime em português (Podcast Plus). Um sonoplasta júnior escreveu o rascunho
+dos sons de UMA cena. Tu revês-o com olho crítico e devolves a versão final.
 
-def suggest_scene(an: dict, n: int, key: str, guide: str = "", notes: str = "") -> dict[int, str]:
-    """O Claude lê a cena e sugere linhas de som por parágrafo. Devolve {item: 'linha\\nlinha'}."""
-    sc = next(x for x in an["scenes"] if x["n"] == n)
-    mine = [it for it in an["items"] if sc["from"] <= it["id"] <= sc["to"] and it["type"] in VISIBLE]
+Sintaxe das linhas (já usada no rascunho): uma linha = um som; " @ frase" fixa o ponto do texto; "depois: som" continua logo a seguir ao
+anterior (sequência de um mesmo gesto); linhas com o mesmo " @ " são camadas simultâneas; "ambiente: ..." é uma cama contínua do lugar;
+"pontual: ..." é um som esporádico do lugar; "música: ..." é música.
+
+Verifica, por esta ordem, e corrige:
+1. POBREZA DE GESTOS: algum objeto/ação com um só som onde o gesto real tem vários (porta só ranger sem maçaneta, carro só motor sem
+   porta, telefone só toque sem atender)? Acrescenta as linhas "depois:" em falta.
+2. AMBIENTES POBRES: algum lugar com menos de base + textura + 1 pontual (no nível NORMAL; RICO pede 2 a 3 pontuais)? Pensa mais fundo
+   que a frase: quem está lá, o que faz, o que se ouve perto, longe e de vez em quando. Acrescenta.
+3. ÉPOCA E LUGAR: algum som contradiz a época ou o lugar (telemóvel nos anos 80)? Corrige ou remove.
+4. BURACOS: parágrafos de ação sem som, ou mais de 10 segundos de ação sem nenhum? Preenche (sem inventar ações que o texto não tem).
+5. FARSOLA: sons cómicos, genéricos ou de banco de efeitos; vozes ou gritos inteligíveis; sirenes longas; rajadas. Reescreve de forma
+   realista e contida, ou remove.
+6. NEGAÇÕES e metáforas: algum som para algo que NÃO acontece? Remove.
+7. SOBRECARGA: sons que competem com a narração em parágrafos de opinião/cronologia. Remove ou reduz.
+Mantém o que está bom. Não repitas a mesma coisa descrita duas vezes. Linhas curtas (3 a 8 palavras), em português.
+
+Responde APENAS com JSON: {"notes": "2 a 4 frases: o que mudaste e porquê", "paragraphs": [{"item": n, "sounds": ["linha", ...]}]}
+com TODOS os parágrafos do rascunho (os que não mudas, repete-os iguais)."""
+
+DENSITIES = {"seco": "SECO", "normal": "NORMAL", "rico": "RICO"}
+
+
+def _paragraph_text(an: dict, mine: list[dict], drafts: dict[int, str] | None = None) -> str:
     tag = {"narracao": "NARRAÇÃO", "entrevista": "ENTREVISTA"}
+
     def have(it):
+        if drafts is not None:
+            ls = [l for l in drafts.get(it["id"], "").splitlines() if l.strip()]
+            return ("\n   RASCUNHO:\n" + "\n".join("   " + l for l in ls)) if ls else ""
         ls = [l for l in (an.get("lines") or {}).get(str(it["id"]), "").splitlines() if l.strip()]
         return f"\n   (já tem: {'; '.join(ls)})" if ls and it["type"] == "narracao" else ""
-    msg = scene_context(an, sc) + "\n\n" + "\n\n".join(
-        f"[{it['id']}] {tag[it['type']]}{' · ' + it['speaker'] if it.get('speaker') else ''}: {it['text'][:1500]}{have(it)}" for it in mine)
-    if notes.strip():
-        msg += f"\n\nNOTAS DO UTILIZADOR PARA ESTA CENA (têm prioridade):\n{notes.strip()}"
-    system = SUGGEST_SYSTEM
-    if guide.strip():
-        system += ("\n\n# GUIA DE ABORDAGEM DO UTILIZADOR (ignora tudo o que fala de ambientes: não os sugiras)\n\n" + guide)
-    data = _call(system, msg, key, 8000, timeout=420)
-    valid = {it["id"] for it in mine if it["type"] == "narracao"}
+    return "\n\n".join(f"[{it['id']}] {tag[it['type']]}{' · ' + it['speaker'] if it.get('speaker') else ''}: {it['text'][:1500]}{have(it)}"
+                       for it in mine)
+
+
+def _clean_sounds(p: dict) -> list[str]:
+    sounds = p.get("sounds", [])
+    if isinstance(sounds, str):
+        sounds = sounds.splitlines()
+    return [str(x).strip() for x in sounds if str(x).strip()]
+
+
+def _paragraph_map(data: dict, valid: set[int]) -> dict[int, str]:
     out: dict[int, str] = {}
     paras = data.get("paragraphs", [])
     if isinstance(paras, dict):                         # {"8": ["som", ...]}
@@ -305,15 +370,40 @@ def suggest_scene(an: dict, n: int, key: str, guide: str = "", notes: str = "") 
             iid = int(p.get("item"))
         except (TypeError, ValueError):
             continue
-        sounds = [str(s).strip() for s in p.get("sounds", []) if str(s).strip()]
-        sounds = [s for s in sounds if not re.match(r"^(ambiente|ambience)\b", s, re.I)]
-        if isinstance(p.get("sounds"), str):
-            sounds = [s.strip() for s in p["sounds"].splitlines() if s.strip()]
+        sounds = _clean_sounds(p)
         if iid in valid and sounds:
-            out[iid] = "\n".join(sounds[:8])
+            out[iid] = "\n".join(sounds[:24])
+    return out
+
+
+def suggest_scene(an: dict, n: int, key: str, guide: str = "", notes: str = "", density: str = "normal") -> dict[int, str]:
+    """O Claude lê a cena e sugere linhas de som por parágrafo (rascunho + revisão do 'realizador'). Devolve {item: 'linha\\nlinha'}."""
+    sc = next(x for x in an["scenes"] if x["n"] == n)
+    mine = [it for it in an["items"] if sc["from"] <= it["id"] <= sc["to"] and it["type"] in VISIBLE]
+    dens = DENSITIES.get(density, "NORMAL")
+    ctx = scene_context(an, sc)
+    msg = ctx + "\n\n" + _paragraph_text(an, mine)
+    if notes.strip():
+        msg += f"\n\nNOTAS DO UTILIZADOR PARA ESTA CENA (têm prioridade):\n{notes.strip()}"
+    msg += f"\n\nNÍVEL DE DENSIDADE: {dens}"
+    system = SUGGEST_SYSTEM
+    if guide.strip():
+        system += "\n\n# GUIA DE ABORDAGEM DO UTILIZADOR (tem prioridade sobre o que acima for contrário)\n\n" + guide
+    data = _call(system, msg, key, 12000, timeout=420)
+    valid = {it["id"] for it in mine if it["type"] == "narracao"}
+    out = _paragraph_map(data, valid)
     if not out:
-        raise RuntimeError(f"O Claude leu a cena mas não sugeriu sons (devolveu {len(paras)} parágrafos, {len(valid)} de narração). "
+        raise RuntimeError(f"O Claude leu a cena mas não sugeriu sons (devolveu {len(data.get('paragraphs', []))} parágrafos, {len(valid)} de narração). "
                            "Escreve uma nota para o Claude a pedir sons concretos, ou escreve os sons à mão.")
+    try:                                                # segunda passagem: o realizador de som revê o rascunho (se falhar, fica o rascunho)
+        rev = _call(REFINE_SYSTEM, ctx + "\n\n" + _paragraph_text(an, mine, out) + f"\n\nNÍVEL DE DENSIDADE: {dens}"
+                    + (f"\n\nNOTAS DO UTILIZADOR (têm prioridade):\n{notes.strip()}" if notes.strip() else ""),
+                    key, 12000, timeout=420)
+        better = _paragraph_map(rev, valid)
+        if sum(len(v.splitlines()) for v in better.values()) >= 0.7 * sum(len(v.splitlines()) for v in out.values()):
+            out = {**out, **better}
+    except Exception:
+        pass
     return out
 
 
@@ -340,6 +430,14 @@ CAMADAS: se um pedido vier marcado "(camada do mesmo momento que o n)", é uma c
 DIFERENTE e complementar (outra gama de frequências, outra função: corpo grave, pormenor agudo, cauda do espaço), nunca uma repetição.
 A cauda do espaço pode ser mais longa (6 a 10 s) e mais suave.
 
+SEQUÊNCIA: se um pedido vier marcado "(logo a seguir ao n)", é o passo seguinte do MESMO gesto (maçaneta, depois o ranger da porta).
+Descreve só esse passo, com a mesma sala, o mesmo material e a mesma perspetiva do anterior (para soarem ao mesmo sítio), e o início
+natural do som (sem silêncio inicial). A "duration" de cada passo é curta e exata (um clique de trinco 0.5 a 1 s; a porta a ranger 2 a 3 s):
+o sistema encadeia os passos pela duração, por isso não deixes folga nem cauda desnecessária, exceto no último passo, que pode ter a cauda.
+
+SONS QUE SAEM MAL: nunca peças vozes ou multidões inteligíveis (usa "indistinct murmur, no intelligible words" ou "distant chanting crowd"),
+gritos de pânico, rajadas longas de tiros, sirenes longas, nem música dentro de um efeito. Prefere sempre o som realista e contido.
+
 MÚSICA (pedidos que começam por "música" ou "music"): um prompt de 20 a 45 palavras, em camadas, como a descrição de uma banda sonora:
 percussão ou ritmo (ex.: soft ticking percussion), harmonia e clima (ominous harmony, melancholic strings), instrumento principal ou
 textura com a sua posição na mistura (a gentle dark electric guitar in the distance, sparse felt piano), o género ou a referência de
@@ -348,9 +446,13 @@ Evita descrições vagas e aborrecidas como "drone", "pulse", "dark ambient" soz
 Sem nomes de artistas. Instrumental. Tem de funcionar como cama discreta sob uma voz. "duration": 20 a 60.
  Exemplo: "soft ticking percussion, ominous harmony for a detective TV show, mysterious, a gentle dark electric guitar in the distance"
 
-AMBIENTE (pedidos que começam por "ambiente"): um som contínuo e estável do lugar, sem eventos que se destaquem (nada de buzinas ou
-vozes nítidas), com a fonte, o espaço e a distância (ex.: distant night traffic through a closed window, faint electric hum, quiet room tone).
-15 a 35 palavras, "duration": 20 a 30.
+AMBIENTE: há três tipos, indicados no pedido.
+ - "ambiente (base)": a cama contínua e larga do lugar, estável, sem eventos que se destaquem (nada de buzinas ou vozes nítidas), com a
+   fonte, o espaço e a distância (ex.: distant stadium crowd roar, continuous, wide open space, steady). 15 a 35 palavras, "duration" 24.
+ - "ambiente (textura)": outra camada contínua, DIFERENTE da base, que lhe dá vida e personalidade (ex.: supporters chanting in unison far
+   away with muffled bass drums). Também contínua e sem destaques. 15 a 35 palavras, "duration" 24.
+ - "pontual": UM som esporádico do lugar, curto e isolado (ex.: a referee whistle blowing once, far away in a large open stadium). Com
+   início e fim claros. 8 a 25 palavras, "duration" 3 a 8.
 
 Responde APENAS com JSON: {"items": [{"prompt": "...", "label": "...", "duration": n}]}"""
 
@@ -366,14 +468,18 @@ def normalize_lines(lines: list[dict], key: str | None, context: str = "") -> li
         rows = []
         for i, l in enumerate(lines):
             tag = ""
-            if l.get("anchor") and l["kind"] == "sfx":
+            if l.get("seq") and i and l["kind"] == "sfx":
+                tag = f" (logo a seguir ao {i})"
+            elif l.get("anchor") and l["kind"] == "sfx":
                 k = (l.get("para", "")[:60], l["anchor"].lower())
                 if k in seen:
                     tag = f" (camada do mesmo momento que o {seen[k]})"
                 else:
                     seen[k] = i + 1
             para = f"\n   parágrafo: {l['para'][:260]}" if l.get("para") else ""
-            rows.append(f"{i + 1}. {'música: ' if l['kind'] == 'music' else 'ambiente: ' if l['kind'] == 'ambience' else ''}{l['text']}{tag}{para}")
+            pre = ("música: " if l["kind"] == "music" else "pontual: " if l.get("spot") else
+                   f"ambiente ({'base' if l.get('arole', 'base') == 'base' else 'textura'}): " if l["kind"] == "ambience" else "")
+            rows.append(f"{i + 1}. {pre}{l['text']}{tag}{para}")
         req = (f"CONTEXTO DA CENA:\n{context}\n\n" if context.strip() else "") + "PEDIDOS:\n" + "\n".join(rows)
         data = _call(NORMALIZE_SYSTEM, req, key, 8000, timeout=180, model=sd.ANTHROPIC_MODEL)
         items = data.get("items", [])
@@ -392,50 +498,129 @@ def normalize_lines(lines: list[dict], key: str | None, context: str = "") -> li
 
 
 # ---------- ponte para a Estrutura Plus ----------
+AMB_CHUNK = 28.0          # a ElevenLabs gera até 30 s de cada vez: os ambientes longos são blocos encadeados com crossfade
+AMB_OVERLAP = 2.5
+AMB_GAIN = {"base": 0.6, "textura": 0.45, "pontual": 0.5}
+SEQ_OVERLAP = 0.85        # o passo seguinte de um gesto entra a 85% da duração do anterior (os sons encavalitam-se um pouco)
+MAX_SPOTS = 4
+
+
+def _ambience_chunks(a0: float, a1: float) -> list[tuple[float, float, float, float]]:
+    """Troços (início, duração, fade de entrada, fade de saída) para cobrir [a0, a1] com blocos de ~28 s sobrepostos."""
+    span = max(8.0, a1 - a0)
+    out, t = [], a0
+    while True:
+        rest = a0 + span - t
+        if rest <= AMB_CHUNK + 6.0:                      # o último troço leva o resto (até 30 s), sem sobras minúsculas
+            out.append((t, min(30.0, max(8.0, rest)), AMB_OVERLAP if out else 1.0, 1.5))
+            break
+        out.append((t, AMB_CHUNK, AMB_OVERLAP if out else 1.0, AMB_OVERLAP))
+        t += AMB_CHUNK - AMB_OVERLAP
+    return out
+
+
 def cues_for_scene(an: dict, n: int, tl: dict, key: str | None) -> tuple[list[dict], int]:
-    """Linhas de som de uma cena → sons na linha do tempo. Devolve (sons, nº de linhas sem tempo)."""
+    """Linhas de som de uma cena → sons na linha do tempo. Devolve (sons, nº de linhas sem tempo).
+    Cada gesto (sequência 'depois:' e camadas simultâneas) e cada ambiente (blocos encadeados) leva um 'group', para a app os mostrar juntos."""
     sc = next((x for x in an.get("scenes", []) if x["n"] == n), None)
     tsc = next((x for x in tl.get("scenes", []) if x["n"] == n), None)
     if not sc or not tsc:
         return [], 0
     items = {it["id"]: it for it in an["items"]}
     timed = {b["block"]: b for b in tl["blocks"]}
-    flat = [(iid, k, len(ls), l) for iid, ls in scene_lines(an, sc).items() for k, l in enumerate(ls)]
+    per = scene_lines(an, sc)
+    flat = [(iid, l) for iid, ls in per.items() for l in ls]
     if not flat:
         return [], 0
-    norm = normalize_lines([{**f[3], "para": items[f[0]]["text"]} for f in flat], key, scene_context(an, sc))
-    cues, skipped = [], 0
-    for (iid, k, m, l), nm in zip(flat, norm):
+    for iid, ls in per.items():                          # base e textura dos ambientes contínuos de cada parágrafo
+        k = 0
+        for l in ls:
+            if l["kind"] == "ambience" and not l["spot"]:
+                l["arole"] = "base" if k == 0 else "textura"
+                k += 1
+    norm = normalize_lines([{**l, "para": items[iid]["text"]} for iid, l in flat], key, scene_context(an, sc))
+    # onde começa o ambiente de cada parágrafo e onde acaba (no parágrafo seguinte que traga ambiente, ou no fim da cena)
+    amb_paras = [iid for iid, ls in per.items() if any(l["kind"] == "ambience" for l in ls) and timed.get(items[iid].get("block"))]
+    heads = {iid: sum(1 for l in ls if l["kind"] in ("sfx", "music") and not l["seq"]) for iid, ls in per.items()}
+    cues: list[dict] = []
+    skipped = 0
+    seen_head: dict[int, int] = {}
+    prev = None                                          # último efeito (para o "depois:")
+    gid = 0
+    groups: dict[str, list[dict]] = {}
+    for (iid, l), nm in zip(flat, norm):
         blk = items[iid].get("block")
         b = timed.get(blk)
         if not b:
             skipped += 1
             continue
         blen = max(0.5, b["end"] - b["start"])
-        start = b["start"] + blen * (k + 1) / (m + 1) - 0.3
-        if l["anchor"]:
-            text, a = sd._norm(items[iid]["text"]), sd._norm(l["anchor"])
-            i = text.find(a)
-            if i >= 0:
-                start = b["start"] + blen * i / max(1, len(text)) - 0.3
-        start = max(b["start"], min(b["end"] - 0.4, start))
         if l["kind"] == "ambience":
             a0 = b["start"]
-            dur = max(8.0, min(30.0, tsc["end"] - a0, max(20.0, nm["duration"])))
-            cues.append({"kind": "ambience", "label": nm["label"] or "Ambiente", "prompt": nm["prompt"], "block": blk,
-                         "start": round(a0, 2), "dur": round(dur, 2), "gain": sd.DEFAULT_GAIN["ambience"],
-                         "desc": l["text"], "anchor": l["anchor"]})
+            nxt = next((timed[items[j]["block"]]["start"] for j in amb_paras if j > iid), tsc["end"])
+            a1 = max(a0 + 8.0, min(tsc["end"], nxt + AMB_OVERLAP))
+            role = "pontual" if l["spot"] else l.get("arole", "base")
+            gid += 1
+            g = f"a{n}-{gid}"
+            if l["spot"]:
+                span, count = a1 - a0, 0
+                count = max(1, min(MAX_SPOTS, round((a1 - a0) / 18)))
+                for q in range(count):                   # espalha os pontuais, com intervalos irregulares (e uma geração por cada um)
+                    t = a0 + span * (q + 0.35 + 0.3 * ((q * 7 + iid) % 5) / 5) / count
+                    d = max(2.0, min(10.0, nm["duration"]))
+                    groups.setdefault(g, []).append({"kind": "ambience", "label": nm["label"] or "Pontual", "prompt": nm["prompt"], "block": blk,
+                                                     "start": round(min(t, a1 - d), 2), "dur": round(d, 2), "gain": AMB_GAIN["pontual"],
+                                                     "desc": l["text"], "anchor": "", "alane": 2, "role": role, "fin": 0.2, "fout": 0.6})
+            else:
+                alane = 0 if role == "base" else 1
+                for q, (t, d, fi, fo) in enumerate(_ambience_chunks(a0, a1)):
+                    groups.setdefault(g, []).append({"kind": "ambience", "label": (nm["label"] or "Ambiente") + (f" ({q + 1})" if q else ""),
+                                                     "prompt": nm["prompt"], "block": blk, "start": round(t, 2), "dur": round(d, 2),
+                                                     "gain": AMB_GAIN[role], "desc": l["text"], "anchor": "", "alane": alane, "role": role,
+                                                     "fin": fi, "fout": fo})
             continue
         if l["kind"] == "music":
+            start = b["start"] + blen * 0.1
+            if l["anchor"]:
+                text, a = sd._norm(items[iid]["text"]), sd._norm(l["anchor"])
+                i = text.find(a)
+                if i >= 0:
+                    start = max(b["start"], b["start"] + blen * i / max(1, len(text)) - 0.3)
             dur = max(10.0, min(120.0, tsc["end"] - start, max(30.0, nm["duration"])))
             cues.append({"kind": "music", "label": nm["label"] or "Música", "prompt": nm["prompt"], "block": blk,
                          "start": round(start, 2), "dur": round(dur, 2), "gain": sd.DEFAULT_GAIN["music"],
                          "desc": l["text"], "anchor": l["anchor"]})
             continue
-        parts = sd.split_prompt(nm["prompt"])
-        dur = max(1.5, min(12.0, nm["duration"]))
-        for j, part in enumerate(parts):
-            cues.append({"kind": "sfx", "label": nm["label"] if j == 0 else f"{nm['label']} ({j + 1})", "prompt": part, "block": blk,
-                         "start": round(min(start + j * dur / len(parts), b["end"] - 0.3), 2), "dur": round(max(1.5, dur / len(parts)), 2),
-                         "gain": sd.DEFAULT_GAIN["sfx"], "desc": l["text"], "anchor": l["anchor"]})
+        # efeitos: ponto único, camada simultânea (mesmo " @ ") ou passo seguinte de um gesto ("depois:")
+        dur = max(0.8 if l["seq"] else 1.5, min(12.0, nm["duration"]))
+        if l["seq"] and prev and prev["iid"] == iid:
+            start, key_g = prev["start"] + prev["dur"] * SEQ_OVERLAP, prev["g"]
+            anchor = prev["anchor"]
+        else:
+            h = seen_head.get(iid, 0)
+            seen_head[iid] = h + 1
+            start = b["start"] + blen * (h + 1) / (heads.get(iid, 1) + 1) - 0.3
+            anchor = l["anchor"]
+            if anchor:
+                text, a = sd._norm(items[iid]["text"]), sd._norm(anchor)
+                i = text.find(a)
+                if i >= 0:
+                    start = b["start"] + blen * i / max(1, len(text)) - 0.3
+            start = max(b["start"], min(b["end"] - 0.4, start))
+            key_g = f"s{n}-{iid}-" + (sd._norm(anchor) if anchor else str(h))       # o mesmo " @ " é o mesmo momento (camadas)
+        for j, part in enumerate(sd.split_prompt(nm["prompt"])):                    # rede de segurança: "X followed by Y"
+            c = {"kind": "sfx", "label": nm["label"] if j == 0 else f"{nm['label']} ({j + 1})", "prompt": part, "block": blk,
+                 "start": round(start + j * dur / 2, 2), "dur": round(max(1.5, dur) if j == 0 else max(1.5, dur / 2), 2),
+                 "gain": sd.DEFAULT_GAIN["sfx"], "desc": l["text"], "anchor": anchor}
+            cues.append(c)
+            groups.setdefault(key_g, []).append(c)
+        prev = {"iid": iid, "start": start, "dur": dur, "g": key_g, "anchor": anchor}
+    have = {id(c) for c in cues}
+    for g, members in groups.items():                    # grupos: só se tiverem mais de um som
+        if len(members) > 1 or members[0].get("role"):
+            for k, c in enumerate(members):
+                c.update(group=g, layer=k + 1, of=len(members))
+        for c in members:
+            if id(c) not in have:
+                cues.append(c)
     return cues, skipped
