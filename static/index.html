@@ -674,7 +674,20 @@ body{letter-spacing:-.015em}
 .tape-script{overscroll-behavior:contain;background:var(--bg2);border-radius:22px;padding:10px 8px 18px;margin-top:14px;color:var(--ink);position:relative}
 .sp-st{margin:4px 10px 8px;padding:8px 12px;border-radius:12px;background:rgba(0,0,0,.07);font-size:13px;font-weight:600}
 .sp-st.err{background:#fde3e3;color:#7a1414}
-.sp-h{margin:16px 10px 6px;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:rgba(14,34,56,.6)}
+.sp-h{position:sticky;top:-10px;z-index:2;display:flex;align-items:center;gap:8px;margin:14px 2px 6px;padding:8px 10px;border-radius:12px;background:#e9edf3;border-left:4px solid rgba(14,34,56,.35);font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:rgba(14,34,56,.65);cursor:pointer;transition:background-color .2s ease,border-color .2s ease,color .2s ease}
+.sp-h .sp-ht{font-weight:600;letter-spacing:0;text-transform:none;opacity:.8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-h .sp-hs{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap;opacity:.8}
+.sp-h.now{background:#ffe58a;border-left-color:#e0a800;color:#3a2a00}
+.sp-h .sp-set{height:24px;padding:0 10px;border-radius:999px;background:var(--accent);color:#fff;font-size:11px;font-weight:700;letter-spacing:0;text-transform:none}
+.scn-panel{position:fixed;right:16px;bottom:16px;z-index:60;width:min(380px,calc(100vw - 32px));max-height:min(70vh,560px);overflow:auto;background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 12px 40px rgba(0,0,0,.22);padding:14px}
+.scn-panel h3{margin:0 0 4px;font-size:15px}.scn-panel p{margin:0 0 10px;font-size:12px;color:var(--muted)}
+.scn-panel .sx{position:absolute;right:10px;top:8px;width:28px;height:28px;border-radius:50%;background:var(--panel);font-size:16px}
+.scn-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line);font-size:13px}
+.scn-row.now{background:#fff8d6;margin:0 -8px;padding:8px}
+.scn-row b{min-width:56px}.scn-row .tt{font-variant-numeric:tabular-nums;font-weight:700;min-width:44px}
+.scn-row button{height:28px;padding:0 9px;border-radius:999px;background:var(--panel);font-size:12px;font-weight:700}
+.scn-row button.pri{background:var(--accent);color:#fff}
+.scn-row .nm{flex:1;min-width:60px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sp{position:relative;margin:0;padding:6px 10px 6px 58px;border-radius:10px;cursor:pointer;font-size:16px;line-height:1.65;transition:background-color .16s ease}
 .sp .sp-t{position:absolute;left:10px;top:9px;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;color:rgba(14,34,56,.4);transition:color .16s ease}
 .sp .sp-n[hidden]{display:none}
@@ -1526,7 +1539,7 @@ function renderReview() {
           <input type="text" id="rvtxt" placeholder="Escreve uma nota…" enterkeyhint="send" autocapitalize="sentences" autocomplete="off">
           <button type="submit" class="tb-send" id="rvadd" aria-label="Adicionar nota"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg><span>Adicionar</span></button></form></div>`}</div></div>
       <div class="tape-body" id="rvbody"><div class="tape-side" id="rvside"><div class="card tape-notes" id="rvnotesbox"><div class="tape-nh"><b id="rvcount"></b><button class="tape-x" id="rvnclose" aria-label="Fechar notas">×</button>
-        <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="chip" data-f="todas">Todas</button><button class="chip" data-f="abertas">Abertas</button>${son ? '' : '<button class="chip" data-f="minhas">Minhas</button>'}<button class="chip scr-btn" id="rvscriptbtn" hidden>Guião</button></div></div><div class="rv-who" id="rvwho"></div><div id="rvnotes"></div></div></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="chip" data-f="todas">Todas</button><button class="chip" data-f="abertas">Abertas</button>${son ? '' : '<button class="chip" data-f="minhas">Minhas</button>'}<button class="chip scr-btn" id="rvscriptbtn" hidden>Guião</button>${canEditScenes() ? '<button class="chip" id="rvscnbtn" title="Mudar onde começa cada cena">Cenas</button>' : ''}</div></div><div class="rv-who" id="rvwho"></div><div id="rvnotes"></div></div></div>
       <aside class="tape-script" id="rvscript" hidden aria-label="Guião"></aside></div>
     </div>`;
   } else {
@@ -1575,6 +1588,35 @@ function renderVersions() {
     try { await api(`/api/episodes/${RV.id}/review/versions/from-app`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ label: document.getElementById('vlabel').value, by: 'Sonoplastia' }) }); } catch (e) { alert(e.message); return; }
     loadReview();
   };
+}
+
+const SCENE_EDITORS = ['Miguel', 'João', 'Tânia'];
+const canEditScenes = () => { const r = getRole(); return !!r && r.mode === 'direcao' && SCENE_EDITORS.includes(r.name); };
+async function rvSetSceneStart(ver, n, t, title) {
+  const cur = (ver.scenes || []).map(x => ({ n: x.n, title: x.title, start: x.start })), i = cur.findIndex(x => x.n === n);
+  t = Math.max(0, Math.min(rvDur(ver), Math.round(t * 10) / 10));
+  if (i >= 0) cur[i].start = t; else cur.push({ n, title: title || '', start: t });
+  const res = await api(`/api/episodes/${RV.id}/review/versions/${ver.id}/scenes`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scenes: cur, by: getRole().name }) });
+  ver.scenes = res; RV.tapeDraw && RV.tapeDraw(); RV.rescript && RV.rescript(); RV.paintAll && RV.paintAll(); RV.scnPanel && RV.scnPanel();
+}
+function openSceneEditor(ver) {
+  document.getElementById('scnpanel')?.remove();
+  const a = document.getElementById('rvaudio'), el = document.createElement('div'); el.id = 'scnpanel'; el.className = 'scn-panel'; document.body.appendChild(el);
+  const known = () => { const m = new Map(); ((RV.script && RV.script.scenes) || []).forEach(x => m.set(x.n, { n: x.n, title: x.title || '', start: null })); (ver.scenes || []).forEach(x => m.set(x.n, { n: x.n, title: x.title || (m.get(x.n) || {}).title || '', start: x.start })); return [...m.values()].sort((x, y) => x.n - y.n); };
+  const draw = () => {
+    const t = a ? a.currentTime || 0 : 0, now = sceneAt(ver, t);
+    el.innerHTML = `<button class="sx" aria-label="Fechar">×</button><h3>Início das cenas</h3><p>Ouve e, onde a cena começa de verdade, carrega em “Pôr aqui”. Agora: <b id="scnnow">${mmss(t)}</b></p>` + known().map(x => `<div class="scn-row ${now && now.n === x.n ? 'now' : ''}" data-n="${x.n}"><b>Cena ${x.n}</b><span class="tt">${x.start == null ? '—' : mmss(x.start)}</span><span class="nm">${esc(x.title && !/^cena\s*\d+$/i.test(x.title) ? x.title : '')}</span>${x.start == null ? '' : '<button data-a="play" title="Ouvir a partir de 2 s antes">▶</button><button data-a="m1">−1 s</button><button data-a="p1">+1 s</button>'}<button class="pri" data-a="here">Pôr aqui</button></div>`).join('');
+  };
+  el.onclick = async e => {
+    if (e.target.closest('.sx')) { el.remove(); RV.scnPanel = null; return; }
+    const b = e.target.closest('button[data-a]'); if (!b) return;
+    const n = +b.closest('.scn-row').dataset.n, x = known().find(k => k.n === n), act = b.dataset.a;
+    if (act === 'play') { a.currentTime = Math.max(0, x.start - 2); a.play().catch(() => {}); return; }
+    const t = act === 'here' ? (a.currentTime || 0) : x.start + (act === 'p1' ? 1 : -1);
+    b.disabled = true; try { await rvSetSceneStart(ver, n, t, x.title); } catch (er) { alert(er.message); }
+  };
+  RV.scnPanel = draw; draw();
+  const iv = setInterval(() => { if (!document.getElementById('scnpanel')) { clearInterval(iv); return; } const nn = document.getElementById('scnnow'); if (nn) nn.textContent = mmss(a.currentTime || 0); }, 500);
 }
 
 function bindTape(ver) {
@@ -1761,6 +1803,10 @@ function bindPlayer(ver) {
     txt.onkeydown = e => { if (e.key === 'Escape') txt.blur(); };
   }
   paintNotes(); paintPins(); tick();
+  RV.paintAll = () => { paintNotes(); paintPins(); };
+  RV.rescript = () => bindScript(ver, seek);
+  const sb = document.getElementById('rvscnbtn'); if (sb) sb.onclick = () => openSceneEditor(ver);
+  document.getElementById('scnpanel')?.remove();
   bindScript(ver, seek);
 }
 
@@ -1788,12 +1834,19 @@ async function bindScript(ver, seek) {
     : sc.sync === 'erro' ? `<div class="sp-st err">Não deu para ligar o guião à voz: ${esc(sc.message || 'erro')} <button class="chip" id="rvresync">Tentar de novo</button></div>`
     : synced || ver.source === 'app' ? '' : '<div class="sp-st">Horas aproximadas (vêm do AutoTake, não da voz).</div>';
   box.innerHTML = status() + items.map((it, i) => {
-    const h = it.s0 && it.s0.n !== curScene ? (curScene = it.s0.n, `<h4 class="sp-h">Cena ${it.s0.n}${it.s0.title && !/^cena\s*\d+$/i.test(it.s0.title) ? ' · ' + esc(it.s0.title) : ''}</h4>`) : '';
+    const h = it.s0 && it.s0.n !== curScene ? (curScene = it.s0.n, `<h4 class="sp-h" data-n="${it.s0.n}" data-t="${vs[it.s0.n] != null ? vs[it.s0.n] : it.at}"><span>Cena ${it.s0.n}</span>${it.s0.title && !/^cena\s*\d+$/i.test(it.s0.title) ? `<span class="sp-ht">${esc(it.s0.title)}</span>` : ''}<span class="sp-hs">${vs[it.s0.n] != null ? 'começa em ' + mmss(vs[it.s0.n]) : 'sem marca'}</span>${canEditScenes() ? `<button class="sp-set" data-set="${it.s0.n}" title="Põe o início desta cena onde o áudio está agora">Começa aqui</button>` : ''}</h4>`) : '';
     return `${h}<p class="sp" data-i="${i}" data-t="${it.at}"><span class="sp-t" title="Ouvir a partir daqui">${mmss(it.at)}</span>${it.speaker ? `<b>${esc(it.speaker)}:</b> ` : ''}${esc(it.text)}<em class="sp-n" hidden></em></p>`;
   }).join('');
   const rs = document.getElementById('rvresync'); if (rs) rs.onclick = async () => { rs.disabled = true; try { await api(`/api/episodes/${RV.id}/review/versions/${ver.id}/sync`, { method: 'POST' }); RV.script = null; bindScript(ver, seek); } catch (e) { showErr(e); rs.disabled = false; } };
   if (sc.sync === 'pending') setTimeout(() => { if (document.getElementById('rvscript') === box) { RV.script = null; bindScript(ver, seek); } }, 5000);
   box.querySelectorAll('.sp').forEach(el => el.onclick = () => { seek(+el.dataset.t); document.getElementById('rvaudio').play().catch(() => {}); });
+  box.querySelectorAll('.sp-h').forEach(el => el.onclick = async e => {
+    const sb = e.target.closest('.sp-set');
+    if (sb) { sb.disabled = true; try { await rvSetSceneStart(ver, +el.dataset.n, document.getElementById('rvaudio').currentTime || 0, (scenes.find(x => x.n === +el.dataset.n) || {}).title); } catch (er) { alert(er.message); } return; }
+    seek(+el.dataset.t); document.getElementById('rvaudio').play().catch(() => {});
+  });
+  const au = document.getElementById('rvaudio'), nowScene = () => { const s = sceneAt(ver, au.currentTime || 0), k = s ? String(s.n) : null; box.querySelectorAll('.sp-h').forEach(h => h.classList.toggle('now', h.dataset.n === k)); };
+  RV.nowScene = nowScene; nowScene(); if (!au._scn) { au._scn = true; au.addEventListener('timeupdate', () => RV.nowScene && RV.nowScene()); au.addEventListener('seeked', () => RV.nowScene && RV.nowScene()); }
   const idxAt = t => { let k = -1; for (let i = 0; i < items.length; i++) if (items[i].at <= t + .2) k = i; else break; return k; };
   RV.scriptMarks = () => {
     const c = new Array(items.length).fill(0);

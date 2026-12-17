@@ -2725,7 +2725,16 @@ def resync_version(eid: str, vid: str):
     return {"ok": True}
 
 
+SCENE_EDITORS = {"Miguel", "João", "Tânia"}     # quem pode mudar onde começa cada cena na Revisão
+
+
 @app.put("/api/episodes/{eid}/review/versions/{vid}/scenes")
+def put_version_scenes_route(eid: str, vid: str, body: dict):
+    if str(body.get("by") or "") not in SCENE_EDITORS:
+        raise HTTPException(403, "Só o Miguel, o João e a Tânia podem mudar o início das cenas.")
+    return put_version_scenes(eid, vid, body)
+
+
 def put_version_scenes(eid: str, vid: str, body: dict):
     d = ep_dir(eid)
     if not re.fullmatch(r"v\d+", vid):
