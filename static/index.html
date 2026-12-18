@@ -685,6 +685,10 @@ body{letter-spacing:-.015em}
 .scn-panel{position:fixed;right:16px;bottom:16px;z-index:60;width:min(380px,calc(100vw - 32px));max-height:min(70vh,560px);overflow:auto;background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 12px 40px rgba(0,0,0,.22);padding:14px}
 .trk-gen{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;margin-top:4px;border-radius:999px;background:var(--accent);color:#fff;font-size:11px;font-weight:700}
 .trk-gen svg{width:11px;height:11px}.trk-gen:disabled{opacity:.4}
+.recmap{padding:14px 16px;margin-bottom:20px}.rm-h{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px;font-size:14px}.rm-h span{color:var(--muted)}
+.rm-w{position:relative}.rm-w canvas{display:block;width:100%;cursor:pointer;border-radius:8px}.rm-head{position:absolute;top:0;bottom:0;width:2px;background:#111;pointer-events:none;left:0}
+.rm-lg{display:flex;gap:14px;flex-wrap:wrap;margin:8px 0 0;font-size:12px;color:var(--muted)}.rm-lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.rm-miss{margin-top:8px;font-size:12px;display:flex;gap:4px;flex-wrap:wrap;align-items:center}.rm-miss .chip{height:22px;padding:0 8px;font-size:11px}
 .scn-panel h3{margin:0 0 4px;font-size:15px}.scn-panel p{margin:0 0 10px;font-size:12px;color:var(--muted)}
 .scn-panel .sx{position:absolute;right:10px;top:8px;width:28px;height:28px;border-radius:50%;background:var(--panel);font-size:16px}
 .scn-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line);font-size:13px}
@@ -2703,12 +2707,17 @@ function renderEpisode() {
       <p id="statusTxt">${blocks.length} blocos, ${toReview ? `${toReview} por rever` : 'todos revistos'}, montagem com ${fmt(total)}</p>
         <button class="link" style="margin-top:6px" onclick="reprocessEp()">Voltar a alinhar com o guião</button></div>
     </div>
+    <div class="card recmap" id="recmap" ${S.demo ? 'hidden' : ''}><div class="rm-h"><b>Mapa da gravação</b><span id="rmsum">A desenhar…</span></div>
+      <div class="rm-w"><canvas id="rmcv"></canvas></div>
+      <div class="rm-lg"><span><i style="background:#8ea6bf"></i>Gravação</span><span><i style="background:#2f8f6b"></i>Takes escolhidos</span><span><i style="background:#d6d9de"></i>Outros takes encontrados</span><span><i style="background:#e5484d"></i>Há voz sem take</span></div>
+      <div class="rm-miss" id="rmmiss"></div></div>
     <div class="layout">
       <div class="card blocks" id="blocks">${bar}${list}</div>
       <div class="card detail" id="detail"></div>
     </div>
   </div>`);
 
+  drawRecMap();
   document.getElementById('blocks').addEventListener('click', e => {
     const sb = e.target.closest('[data-scn]');
     if (sb) { S.scn = +sb.dataset.scn; stopAudio(); const f = blocksOfScene(S.scn); if (f.length && !f.some(([, i]) => i === S.cur)) S.cur = f[0][1]; renderEpisode(); return; }
@@ -2811,7 +2820,40 @@ function tick() {
     tick();
   });
 }
-function stopAudio(render) { player.pause(); cancelAnimationFrame(raf); if (S.playing) { S.playing = false; if (render) renderDetail(); } }
+const rmAudio = new Audio();
+async function drawRecMap() {
+  const box = document.getElementById('recmap'), cv = document.getElementById('rmcv'); if (!box || S.demo) return;
+  const id = S.ep.meta.id; let m;
+  try { m = S.rmap && S.rmap.id === id ? S.rmap : (S.rmap = { id, ...(await api(`/api/episodes/${id}/map`)) }); }
+  catch (e) { document.getElementById('rmsum').textContent = 'Sem mapa (' + e.message + ')'; return; }
+  if (document.getElementById('rmcv') !== cv) return;
+  const blocks = S.ep.result.blocks, dur = m.duration, W = cv.parentElement.clientWidth || 800, H = 130, r = window.devicePixelRatio || 1;
+  cv.width = W * r; cv.height = H * r; cv.style.height = H + 'px';
+  const c = cv.getContext('2d'); c.scale(r, r); c.clearRect(0, 0, W, H);
+  const X = t => t / dur * W, n = m.peaks.length, WAVE = 66, LA = 72, LH = 26, LG = 104;
+  const chosen = [], others = [];
+  blocks.forEach(b => { const ch = choiceOf(b), sg = segsOf(b); sg.forEach(x => chosen.push(x)); (b.takes || []).forEach(t => { if (!ch || ch.mode !== 'take' || ch.take !== t.n) others.push(t.cut); }); });
+  const covered = new Uint8Array(n), mark = (a, e, arr) => { for (let i = Math.max(0, Math.floor(a / dur * n)); i < Math.min(n, Math.ceil(e / dur * n)); i++) arr[i] = 1; };
+  chosen.forEach(([a, e]) => mark(a, e, covered));
+  const known = new Uint8Array(n); others.forEach(([a, e]) => mark(a, e, known));
+  c.fillStyle = '#8ea6bf';
+  for (let i = 0; i < n; i++) { const h = m.peaks[i] / 100 * WAVE / 2; c.fillRect(i / n * W, WAVE / 2 - h, Math.max(1, W / n), Math.max(1, h * 2)); }
+  c.fillStyle = '#eef0f3'; c.fillRect(0, LA, W, LH);
+  c.fillStyle = '#d6d9de'; others.forEach(([a, e]) => c.fillRect(X(a), LA, Math.max(1, X(e) - X(a)), LH));
+  c.fillStyle = '#2f8f6b'; chosen.forEach(([a, e]) => c.fillRect(X(a), LA, Math.max(1, X(e) - X(a)), LH));
+  let gap = 0; c.fillStyle = '#e5484d';
+  for (let i = 0; i < n; i++) if (m.peaks[i] >= m.thr && !covered[i]) { gap++; c.fillRect(i / n * W, LG, Math.max(1, W / n), 14); }
+  const secs = gap * dur / n, voice = m.peaks.filter(h => h >= m.thr).length * dur / n;
+  c.fillStyle = '#556'; c.font = '10px system-ui'; for (let t = 0; t < dur; t += Math.max(60, Math.round(dur / 10 / 60) * 60)) c.fillText(fmt(t), Math.min(W - 28, X(t) + 2), 10);
+  const miss = blocks.filter(b => !segsOf(b).length);
+  document.getElementById('rmsum').textContent = `${blocks.length - miss.length} de ${blocks.length} blocos com take · voz fora dos takes: ${fmt(secs)}${voice ? ` (${Math.round(secs / voice * 100)}% da voz)` : ''}`;
+  document.getElementById('rmmiss').innerHTML = miss.length ? `<b>Blocos sem take (${miss.length}):</b> ` + miss.slice(0, 80).map(b => `<button class="chip" data-gb="${blocks.indexOf(b)}" title="${esc(b.text.slice(0, 80))}">${b.index}</button>`).join('') + (miss.length > 80 ? ' …' : '') : '';
+  document.getElementById('rmmiss').onclick = e => { const g = e.target.closest('[data-gb]'); if (!g) return; S.cur = +g.dataset.gb; S.scn = 0; renderEpisode(); };
+  const head = document.createElement('div'); head.className = 'rm-head'; cv.parentElement.appendChild(head);
+  cv.onclick = e => { const t = (e.clientX - cv.getBoundingClientRect().left) / W * dur; if (!rmAudio.src) rmAudio.src = `/api/episodes/${id}/audio`; stopAudio(); rmAudio.currentTime = t; rmAudio.play().catch(() => {}); };
+  rmAudio.ontimeupdate = () => { head.style.left = X(rmAudio.currentTime) + 'px'; };
+}
+function stopAudio(render) { rmAudio.pause(); player.pause(); player.pause(); cancelAnimationFrame(raf); if (S.playing) { S.playing = false; if (render) renderDetail(); } }
 function togglePlay() { S.playing ? stopAudio(true) : playCurrent(); }
 
 /* ---------- exportações ---------- */

@@ -1113,6 +1113,19 @@ def get_episode(eid: str):
     }
 
 
+@app.get("/api/episodes/{eid}/map")
+def episode_map(eid: str, bins: int = 1600):
+    """Onda da gravação inteira (do envelope de energia) e o limiar acima do qual há voz, para o mapa do AutoTake."""
+    d = ep_dir(eid)
+    env_p = d / "work" / "envelope.npy"
+    if not env_p.exists():
+        raise HTTPException(404, "A gravação ainda não foi analisada")
+    env = np.load(env_p)
+    peaks = sounddesign._bins(env, max(300, min(4000, bins)))
+    thr = int(min(60, max(28, float(np.percentile(peaks, 30)) + 14)))
+    return {"duration": round(len(env) / 100, 2), "peaks": peaks, "thr": thr}
+
+
 @app.post("/api/episodes/{eid}/blocks/{bid}")
 async def update_block(eid: str, bid: str, request: Request):
     """Corpo: {"choice": {"mode": "take", "take": 2} | {"mode": "composite"} | null, "reviewed": bool}"""
