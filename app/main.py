@@ -559,8 +559,9 @@ def run_structure(d: Path, scene: int) -> None:
         analysis_tools.link_blocks(an["items"], result["blocks"])
         asc = next((x for x in an["scenes"] if x["n"] == scene), None)
         cues, skipped = analysis_tools.cues_for_scene(an, scene, tl, ANTHROPIC_KEY)
+        cues = [c for c in cues if c.get("kind") != "music"]       # a música faz-se no botão Gerar música da faixa Música
         if not cues:
-            raise RuntimeError("Esta cena não tem indicações de guião. Escreve indicações (ou pede ao Claude) em Indicações de Guião "
+            raise RuntimeError("Esta cena não tem indicações de guião (de sons e ambientes). Escreve indicações (ou pede ao Claude) em Indicações de Guião "
                                "e volta a carregar em Sonorizar.")
         planner, mood, reading = "analysis", asc["title"] if asc else "", []
         sig = analysis_tools.lines_sig(an, asc)
@@ -1539,7 +1540,7 @@ def update_maestro(d: Path, fn) -> None:
 
 def maestro_busy(d: Path) -> bool:
     mm = read_maestro(d)
-    return bool(mm.get("status") in {"a planear", "a gerar"} and time.time() - mm.get("ts", 0) < 900)
+    return bool((mm.get("status") in {"a planear", "a gerar"} or mm.get("auto")) and time.time() - mm.get("ts", 0) < 900)
 
 
 def _find_piece(mm: dict, pid: str):
@@ -1621,6 +1622,64 @@ def run_maestro_generate(d: Path, ids: list[str]) -> None:
         err = str(e)
         traceback.print_exc()
         update_maestro(d, lambda mm: mm.update(status="erro", message=err))
+
+
+def run_music_auto(d: Path, todo: list[int], replace: bool) -> None:
+    """Faixa Música do Esqueleto num só passo: o Claude planeia as músicas de cada cena, a ElevenLabs gera-as e entram na faixa.
+    Os erros de cada passo ficam guardados e aparecem no Esqueleto (nada falha em silêncio)."""
+    try:
+        update_maestro(d, lambda mm: mm.update(auto=True, status="a planear", message="", errors={}, done=0, total=len(todo)))
+        mm = read_maestro(d)
+        need = [n for n in todo if replace or not mm["scenes"].get(str(n), {}).get("pieces")]
+        if need:
+            run_maestro_plan(d, need, {})
+            update_maestro(d, lambda m: m.update(auto=True))
+        mm = read_maestro(d)
+        problems = {n: f"Planear: {e}" for n, e in mm.get("errors", {}).items()}
+        ids = [p["id"] for n in todo for p in mm["scenes"].get(str(n), {}).get("pieces", []) if p["state"] in ("novo", "erro")]
+        if ids:
+            update_maestro(d, lambda m: [p.update(state="a gerar", message="") for i in ids for p in [_find_piece(m, i)[1]] if p])
+            run_maestro_generate(d, ids)
+            update_maestro(d, lambda m: m.update(auto=True))
+        mm = read_maestro(d)
+        for n in todo:
+            pcs = mm["scenes"].get(str(n), {}).get("pieces", [])
+            bad = [p for p in pcs if p["state"] == "erro"]
+            if bad:
+                problems[str(n)] = "Gerar: " + (bad[0].get("message") or "erro")[:200] + (f" (+{len(bad) - 1})" if len(bad) > 1 else "")
+            try:
+                sync_maestro_scene(d, n)
+            except Exception as e:
+                problems[str(n)] = (problems[str(n)] + " · " if str(n) in problems else "") + f"Pôr na faixa: {e}"
+        msg = " · ".join(f"Cena {n}: {m}" for n, m in sorted(problems.items(), key=lambda x: int(x[0])))
+        update_maestro(d, lambda m: m.update(auto=False, status="pronto", message=msg[:1500], errors=problems))
+    except Exception as e:
+        err = str(e)
+        traceback.print_exc()
+        update_maestro(d, lambda mm: mm.update(auto=False, status="erro", message=err))
+
+
+@app.post("/api/episodes/{eid}/structure/music")
+def structure_music(eid: str, body: dict = Body(default={})):
+    """{"scene": n | "all", "replace": bool}: o Claude planeia as músicas, a ElevenLabs gera-as e entram na faixa Música."""
+    d = ep_dir(eid)
+    if not ANTHROPIC_KEY or not API_KEY:
+        raise HTTPException(400, "Faltam as chaves da Anthropic e da ElevenLabs no servidor.")
+    if not read_json(d / "result.json"):
+        raise HTTPException(400, "O episódio ainda não foi processado")
+    if maestro_busy(d):
+        raise HTTPException(409, "A música já está a ser gerada")
+    an = load_analysis(d)
+    if body.get("scene") == "all":
+        todo = [s["n"] for s in an["scenes"]]
+    else:
+        todo = [int(body.get("scene") or 0)]
+        if not any(s["n"] == todo[0] for s in an["scenes"]):
+            raise HTTPException(400, "Cena não encontrada")
+    replace = bool(body.get("replace"))
+    update_maestro(d, lambda mm: mm.update(auto=True, status="a planear", message="", errors={}, done=0, total=len(todo)))
+    structure_jobs.submit(run_music_auto, d, todo, replace)
+    return {"ok": True, "scenes": todo}
 
 
 @app.get("/api/episodes/{eid}/maestro")
@@ -1916,7 +1975,9 @@ def get_structure(eid: str):
     sigs = {str(x["n"]): analysis_tools.lines_sig(an, x) for x in an.get("scenes", [])}
     structure = read_struct(d)
     structure["clips"] = repositioned(structure["clips"], tl)
-    return {"meta": read_json(d / "meta.json"), "structure": structure, "timeline": tl, "planned": planned, "sigs": sigs, "has_analysis": True,
+    mm = read_maestro(d)
+    music = {"busy": maestro_busy(d), "status": mm.get("status"), "message": mm.get("message", ""), "done": mm.get("done", 0), "total": mm.get("total", 0)}
+    return {"meta": read_json(d / "meta.json"), "structure": structure, "timeline": tl, "planned": planned, "sigs": sigs, "has_analysis": True, "music": music,
             "ready": bool(API_KEY), "claude": bool(ANTHROPIC_KEY), "missing": [] if API_KEY else ["ELEVENLABS_API_KEY"]}
 
 

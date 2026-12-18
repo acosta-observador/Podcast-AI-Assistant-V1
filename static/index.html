@@ -683,6 +683,8 @@ body{letter-spacing:-.015em}
 .sp-h.now{background:#ffe58a;border-left-color:#e0a800;color:#3a2a00}
 .sp-h .sp-set{height:24px;padding:0 10px;border-radius:999px;background:var(--accent);color:#fff;font-size:11px;font-weight:700;letter-spacing:0;text-transform:none}
 .scn-panel{position:fixed;right:16px;bottom:16px;z-index:60;width:min(380px,calc(100vw - 32px));max-height:min(70vh,560px);overflow:auto;background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 12px 40px rgba(0,0,0,.22);padding:14px}
+.trk-gen{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;margin-top:4px;border-radius:999px;background:var(--accent);color:#fff;font-size:11px;font-weight:700}
+.trk-gen svg{width:11px;height:11px}.trk-gen:disabled{opacity:.4}
 .scn-panel h3{margin:0 0 4px;font-size:15px}.scn-panel p{margin:0 0 10px;font-size:12px;color:var(--muted)}
 .scn-panel .sx{position:absolute;right:10px;top:8px;width:28px;height:28px;border-radius:50%;background:var(--panel);font-size:16px}
 .scn-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line);font-size:13px}
@@ -2062,7 +2064,15 @@ async function loadStructure() {
   if (ST.scene === null || (ST.scene !== 0 && !scenes.some(x => x.n === ST.scene))) ST.scene = 0;
   setView();
   renderStructure();
-  if (running(ST.data.structure)) ST.poll = setTimeout(() => loadStructure(), 2500);
+  if (running(ST.data.structure) || (ST.data.music && ST.data.music.busy)) ST.poll = setTimeout(() => loadStructure(), 2500);
+}
+async function genMusic() {
+  const d = ST.data, sc = d.timeline.scenes.find(x => x.n === ST.scene), has = d.structure.clips.some(c => c.kind === 'music' && c.state === 'gerado' && (!sc || c.scene === sc.n));
+  const txt = sc ? `Gerar a música da ${sc.title}? O Claude lê a cena, propõe as músicas e a ElevenLabs gera-as para a faixa Música.${has ? ' Substitui a música que já está nesta cena.' : ''} Gasta créditos da ElevenLabs.`
+    : 'Gerar a música de TODAS as cenas? O Claude lê cada cena, propõe as músicas e a ElevenLabs gera-as para a faixa Música. Pode demorar vários minutos e gasta créditos da ElevenLabs.';
+  if (!confirm(txt)) return;
+  try { await api(`/api/episodes/${ST.id}/structure/music`, jsonOpts('POST', { scene: sc ? sc.n : 'all', replace: has || !sc })); } catch (e) { alert(e.message); }
+  loadStructure();
 }
 
 function ticksHTML() {
@@ -2096,15 +2106,16 @@ function renderStructure() {
   const lane = k => st.clips.filter(c => c.lane === k && inView(c.start, c.start + c.dur)).map(c => `<button class="clip ${c.kind === 'music' ? 'mus' : c.kind === 'ambience' ? 'amb' : 'sfx'} ${c.state === 'a gerar' ? 'gen' : ''} ${c.state === 'erro' ? 'err' : ''} ${ST.sel === c.id ? 'sel' : ''} ${ST.sel && c.group && c.group === (st.clips.find(x => x.id === ST.sel) || {}).group && ST.sel !== c.id ? 'grp' : ''}" style="left:${pct(c.start)}%;width:${c.dur / span * 100}%" data-clip="${c.id}"${c.group ? ` data-g="${esc(c.group)}"` : ''}><span class="nm">${c.group && c.of > 1 ? `<i class="gb">${c.layer}/${c.of}</i>` : ''}${esc(c.label)}${c.state === 'a gerar' ? ', a gerar…' : c.state === 'erro' ? ', erro' : ''}</span><span class="bars">${bars(c.peaks, 8)}</span></button>`).join('');
   const laneHas = k => st.clips.some(c => (c.lane === k || (k === MUS && c.lane === MUS + 1)) && c.state === 'gerado' && (!scene || c.scene === scene.n));
   const msb = k => `<span class="ms-g"><button class="ms m" type="button" data-mute="${k}" title="Mute: cala esta faixa" aria-label="Mute ${k === 'nar' ? 'da narração' : 'da faixa'}" aria-pressed="false">M</button><button class="ms s" type="button" data-solo="${k}" title="Solo: só se ouve esta faixa" aria-label="Solo ${k === 'nar' ? 'da narração' : 'da faixa'}" aria-pressed="false">S</button></span>`;
-  const row = (k, name, sub, h) => `<div class="tl-row" data-trk="${k}" style="height:${h}px"><div class="tl-lbl"><span class="lt">${name}<small>${sub}</small></span>${msb(k)}
+  const row = (k, name, sub, h) => `<div class="tl-row" data-trk="${k}" style="height:${h}px"><div class="tl-lbl"><span class="lt">${name}<small>${sub}</small></span>${msb(k)}${k === MUS ? `<button class="trk-gen" type="button" id="genmusic" ${S.demo || busy || d.missing.length || !d.claude ? 'disabled' : ''} title="O Claude lê o guião, propõe as músicas e a ElevenLabs gera-as para esta faixa${scene ? ' (' + scene.title + ')' : ' (todas as cenas)'}">${I.spark}Gerar</button>` : ''}
     <button class="trk-dl" type="button" data-dl="${k === MUS ? 'music' : k}" title="${k === MUS ? 'Descarregar toda a música (camas e stems)' : 'Descarregar a faixa ' + name}${scene ? ' (' + scene.title + ')' : ' (episódio todo)'}" aria-label="Descarregar ${k === MUS ? 'toda a música' : 'a faixa ' + name}" ${S.demo || !laneHas(k) ? 'disabled' : ''}>${I.dl}</button></div><div class="tl-lane" data-lane="${k}">${lane(k)}</div></div>`;
   const scnRow = ST.scene === 0 ? `<div class="tl-row" style="height:36px"><div class="tl-lbl"><span class="lt">Cenas<small>Estrutura</small></span></div><div class="tl-lane">${tl.scenes.map(x => `<button class="clip scn" style="left:${pct(x.start)}%;width:${(x.end - x.start) / span * 100}%" data-scene="${x.n}">${esc(x.title)}</button>`).join('')}</div></div>` : '';
   const chips = `<button class="sc-chip ${ST.scene === 0 ? 'on' : ''}" data-scene="0">Todas</button>` + tl.scenes.map(x => `<button class="sc-chip ${ST.scene === x.n ? 'on' : ''}" data-scene="${x.n}" title="${esc(x.subtitle || '')}">${esc(x.title)}${sceneClips(x.n).length ? I.check : ''}</button>`).join('');
   const epOpts = S.list.map(e => `<option value="${e.id}" ${e.id === ST.id ? 'selected' : ''} ${e.state?.status === 'pronto' ? '' : 'disabled'}>${esc(e.title)}${e.state?.status === 'pronto' ? '' : ' (a processar)'}</option>`).join('');
-  const busy = running(st), n = st.clips.length, mySc = scene ? sceneClips(scene.n).length : 0;
+  const mus = d.music || {}, busy = running(st) || !!mus.busy, n = st.clips.length, mySc = scene ? sceneClips(scene.n).length : 0;
   const status = d.missing.length ? `Falta a chave no servidor: ${d.missing.join(', ')}.`
     : st.batch > 0 && st.status === 'a gerar' ? `A criar todas as cenas (faltam ${st.batch}): cena ${st.scene}, ${st.done} de ${st.total}…`
     : st.batch > 0 ? `A criar todas as cenas (faltam ${st.batch}): a preparar a cena ${st.scene}…`
+    : mus.busy ? (mus.status === 'a gerar' ? `A gerar música, ${mus.done} de ${mus.total}…` : 'A ler o guião e a planear a música… (o Claude propõe as peças)')
     : st.status === 'a planear' ? `A ler o guião da cena ${st.scene}…`
     : st.status === 'a gerar' ? `A gerar sons da cena ${st.scene}, ${st.done} de ${st.total}…`
     : scene ? (mySc ? `${sceneClips(scene.n).filter(c => c.state === 'gerado').length} de ${mySc} sons gerados nesta cena` : `${scene.title} ainda não tem sons. Carrega em Sonorizar.`)
@@ -2127,6 +2138,7 @@ function renderStructure() {
           ${scene ? `<button class="btn blue" id="create" ${S.demo || busy || d.missing.length ? 'disabled' : ''}>${I.spark}${busy ? 'A sonorizar…' : 'Sonorizar cena'}</button>` : ''}
         </div></div>
       ${st.status === 'erro' ? `<div class="errbox" style="margin:0 0 16px">${esc(st.message)}</div>` : ''}
+      ${mus.message && !mus.busy ? `<div class="errbox" style="margin:0 0 16px"><b>Música:</b> ${esc(mus.message)}</div>` : ''}
       <div class="scn-bar">${chips}</div>
       ${st.note ? `<div class="errbox" style="margin:0 0 16px">${esc(st.note)}</div>` : ''}
       ${scene && d.has_analysis ? (() => {
@@ -2178,6 +2190,7 @@ function renderStructure() {
   card.addEventListener('gesturestart', e => { e.preventDefault(); ST.gz = ST.zoom; });
   card.addEventListener('gesturechange', e => { e.preventDefault(); applyZoom(ST.gz * e.scale, e.clientX); });
   const sn = document.getElementById('snote'); if (sn) sn.oninput = () => { ST.draft[scene.n] = sn.value; };
+  const gm = document.getElementById('genmusic'); if (gm) gm.onclick = genMusic;
   const cr = document.getElementById('create'); if (cr) cr.onclick = createStructure;
   document.getElementById('createall').onclick = createAll;
   document.getElementById('clear').onclick = clearScene;
