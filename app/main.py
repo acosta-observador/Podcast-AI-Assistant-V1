@@ -578,7 +578,7 @@ def run_structure(d: Path, scene: int) -> None:
             mine = lambda c: c.get("scene") == scene and c.get("src") != "maestro"     # as músicas do Maestro ficam
             for old in [c for c in st["clips"] if mine(c)]:
                 (d / "sd" / f"{old['id']}.mp3").unlink(missing_ok=True)
-            (d / "sd" / f"{old['id']}.alt.mp3").unlink(missing_ok=True)
+                (d / "sd" / f"{old['id']}.alt.mp3").unlink(missing_ok=True)
             st["clips"] = [c for c in st["clips"] if not mine(c)]
             nxt = st.get("next", 1 + max([int(c["id"][1:]) for c in st["clips"]] or [0]))
             for c in cues:
