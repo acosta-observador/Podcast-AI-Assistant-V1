@@ -1445,9 +1445,8 @@ async function espacoPage() {
   const used = d.usado_mb / d.total_mb * 100, low = d.livre_mb < 1500;
   const row = e => `<div class="card esp-r"><div class="esp-t"><b>${esc(e.title)}</b><span class="pill">${e.kind === 'review' ? 'Só revisão' : esc(e.project || 'Projeto')}</span><span class="sp"></span><b class="esp-n">${fmtMB(e.total_mb)}</b></div>
       <p class="note">Áudios gerados ${fmtMB(e.gerado_mb)} · Gravação e guião ${fmtMB(e.original_mb)}${e.versoes_mb ? ` · Versões da Redação ${fmtMB(e.versoes_mb)}` : ''}</p>
-      ${e.notas || e.indicacoes ? `<p class="note"><b>Apagar o episódio leva também:</b> ${e.indicacoes ? e.indicacoes + ' ' + pl(e.indicacoes, 'indicação', 'indicações') : ''}${e.indicacoes && e.notas ? ' e ' : ''}${e.notas ? e.notas + ' ' + pl(e.notas, 'nota de revisão', 'notas de revisão') : ''}${e.versoes_mb ? ' e as versões de áudio da revisão' : ''}.</p>` : ''}
       <div class="esp-a"><button class="btn" data-purge="${e.id}" ${e.gerado_mb < 1 ? 'disabled' : ''} aria-label="Apagar os áudios gerados de ${esc(e.title)}">${I.trash}Apagar áudios gerados</button>
-        <button class="btn" data-delep="${e.id}" data-kind="${e.kind}" aria-label="Apagar o episódio ${esc(e.title)}">${I.trash}Apagar episódio</button></div></div>`;
+        ${e.kind === 'review' ? '' : `<button class="btn" data-delep="${e.id}" data-kind="${e.kind}" aria-label="Apagar a gravação e os sons de ${esc(e.title)}">${I.trash}Apagar gravação e sons</button>`}</div></div>`;
   $app.innerHTML = shell('espaco', `${S.demo ? '<div class="banner">Demonstração: os dados são fictícios.</div>' : ''}<div class="wrap">
     <h1 class="page-t" style="margin-top:0">Espaço do servidor</h1>
     
@@ -1455,10 +1454,10 @@ async function espacoPage() {
       <p><b>${fmtMB(d.livre_mb)} livres</b> de ${fmtMB(d.total_mb)}${low ? ' · quase cheio: sem espaço o AAF e os uploads falham' : ''}</p></div>
     <p class="section-t" style="margin-top:24px">Episódios, do maior para o mais pequeno</p>
     <div class="esp-l">${d.episodios.length ? d.episodios.map(row).join('') : '<div class="card empty">Não há episódios no servidor.</div>'}</div>
-    <p class="note" style="margin-top:16px"><b>Apagar áudios gerados</b> remove os sons, as músicas, as exportações e a montagem. Os takes, o guião e as notas ficam, e os sons e músicas podem ser gerados outra vez (gasta créditos da ElevenLabs).<br><b>Apagar episódio</b> remove só esse episódio: a gravação, os sons, as versões de áudio da revisão, as indicações e as notas. Os textos (guião, indicações e notas) ficam 30 dias na reciclagem (Administração) e podem ser restaurados; os áudios não.</p></div>`);
+    <p class="note" style="margin-top:16px"><b>Apagar áudios gerados</b> remove os sons, as músicas, as exportações e a montagem. Os takes, o guião e as notas ficam, e os sons e músicas podem ser gerados outra vez (gasta créditos da ElevenLabs).<br><b>Apagar gravação e sons</b> remove a gravação, os sons, as músicas e a montagem do episódio. O guião, as indicações e a revisão (notas e áudios das versões) guardam-se sempre e o episódio fica à espera de uma nova gravação.</p></div>`);
   const done = () => { S.list = null; espacoPage(); };
   $app.querySelectorAll('[data-purge]').forEach(b => holdDelete(b, () => api(`/api/episodes/${b.dataset.purge}/purge-generated`, { method: 'POST' }).then(done).catch(e => alert(e.message)), 'Apagar os áudios gerados deste episódio?'));
-  $app.querySelectorAll('[data-delep]').forEach(b => holdDelete(b, () => api(b.dataset.kind === 'review' ? `/api/review/episodes/${b.dataset.delep}` : `/api/episodes/${b.dataset.delep}`, { method: 'DELETE' }).then(done).catch(e => alert('Não foi possível apagar: ' + e.message)), 'Apagar este episódio? Apaga-se também a revisão (as versões de áudio) e as indicações deste episódio, e nenhum outro. Os textos (guião, indicações e notas) ficam 30 dias na reciclagem e o administrador pode restaurá-los. A gravação, os sons e as versões de áudio não voltam.'));
+  $app.querySelectorAll('[data-delep]').forEach(b => holdDelete(b, () => api(b.dataset.kind === 'review' ? `/api/review/episodes/${b.dataset.delep}` : `/api/episodes/${b.dataset.delep}`, { method: 'DELETE' }).then(done).catch(e => alert('Não foi possível apagar: ' + e.message)), 'Apagar a gravação e os sons deste episódio? O guião, as indicações e a revisão (notas e áudios das versões) ficam sempre guardados.'));
 }
 
 /* Apagar = manter premido (padrão "hold to delete"): enche devagar, larga depressa; teclado continua a pedir confirmação */
@@ -2527,7 +2526,7 @@ async function home() {
   const rows = S.list.filter(inProject).map(ep => `<div class="ep-row"><a class="ep" href="#/ep/${ep.id}">
       <b>${esc(ep.title)}</b>${statusPill(ep.state)}
       <small>${new Date(ep.created * 1000).toLocaleDateString('pt-PT', { day: 'numeric', month: 'long', year: 'numeric' })}</small>
-    </a><button class="ep-del" type="button" title="Eliminar episódio" aria-label="Eliminar ${esc(ep.title)}" data-delep="${ep.id}">${I.trash}</button></div>`).join('') || '<div class="empty">Ainda não há episódios.<br>Carrega a gravação e o guião para começar.</div>';
+    </a><button class="ep-del" type="button" title="Apagar gravação e sons" aria-label="Apagar gravação e sons de ${esc(ep.title)}" data-delep="${ep.id}">${I.trash}</button></div>`).join('') || '<div class="empty">Ainda não há episódios.<br>Carrega a gravação e o guião para começar.</div>';
 
   $app.innerHTML = shell('autotake', topbar({ left: brand }) + `
   <div class="wrap">
@@ -2548,7 +2547,7 @@ async function home() {
     </div>
   </div>`);
 
-  document.querySelectorAll('[data-delep]').forEach(b => holdDelete(b, () => deleteEpisode(b.dataset.delep), 'Eliminar este episódio? A gravação e os sons apagam-se. O guião, as indicações e as notas ficam 30 dias na reciclagem e o administrador pode restaurá-los.'));
+  document.querySelectorAll('[data-delep]').forEach(b => holdDelete(b, () => deleteEpisode(b.dataset.delep), 'Apagar a gravação e os sons deste episódio? O guião, as indicações e a revisão (notas e áudios) ficam sempre guardados.'));
   const form = document.getElementById('newForm');
   for (const [id, name] of [['dropAudio','audio'],['dropScript','script']]) {
     const box = document.getElementById(id), input = form.elements[name];

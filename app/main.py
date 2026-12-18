@@ -3011,7 +3011,21 @@ def export_structure(eid: str):
 
 @app.delete("/api/episodes/{eid}")
 def delete_episode(eid: str):
-    move_to_trash(ep_dir(eid))
+    """Apaga só o que é pesado e se refaz: a gravação, os sons e músicas gerados e a montagem. O guião, as indicações e a revisão
+    (notas e áudios das versões) guardam-se sempre, no sítio: o episódio volta a ser só guião e pode receber outra gravação."""
+    d = ep_dir(eid)
+    if struct_busy(d) or maestro_busy(d) or d.name in _aaf_live:
+        raise HTTPException(409, "Há sons, músicas ou um AAF a serem preparados neste episódio. Espera que acabem.")
+    meta = read_json(d / "meta.json", {}) or {}
+    for n in ("sd", "maestro", "export", "work"):
+        shutil.rmtree(d / n, ignore_errors=True)
+    if meta.get("audio_file"):
+        (d / meta["audio_file"]).unlink(missing_ok=True)
+        meta.pop("audio_file", None)
+        write_json(d / "meta.json", meta)
+    for f in ("result.json", "state.json", "selections.json", "reviewed.json", "export.json", "maestro.json", "structure.json", "verify.json"):
+        (d / f).unlink(missing_ok=True)
+    set_state(d, status="só guião", message="")
     return {"ok": True}
 
 
