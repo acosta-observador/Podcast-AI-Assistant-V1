@@ -390,6 +390,9 @@ form.new h2{margin:0;font-size:19px;font-weight:600}
 .primary{height:44px;border-radius:12px;background:var(--accent);color:#fff;font-size:16px;font-weight:600}
 .primary:disabled{background:var(--panel);color:var(--faint)}
 .bar{height:4px;background:var(--panel);border-radius:2px;overflow:hidden}
+.bar.big{height:12px;border-radius:6px}.bar.big i{transition:width .3s linear}
+.upl-n{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;margin:8px 0 0}
+.stage .sm{display:block;font-size:12px;font-weight:500;color:var(--muted);margin-top:2px}
 .bar i{display:block;height:100%;background:var(--accent);width:0;transition:width .2s}
 .note{font-size:13px;color:var(--muted);margin:0}
 
@@ -1442,6 +1445,7 @@ async function espacoPage() {
   const used = d.usado_mb / d.total_mb * 100, low = d.livre_mb < 1500;
   const row = e => `<div class="card esp-r"><div class="esp-t"><b>${esc(e.title)}</b><span class="pill">${e.kind === 'review' ? 'Só revisão' : esc(e.project || 'Projeto')}</span><span class="sp"></span><b class="esp-n">${fmtMB(e.total_mb)}</b></div>
       <p class="note">Áudios gerados ${fmtMB(e.gerado_mb)} · Gravação e guião ${fmtMB(e.original_mb)}${e.versoes_mb ? ` · Versões da Redação ${fmtMB(e.versoes_mb)}` : ''}</p>
+      ${e.notas || e.indicacoes ? `<p class="note"><b>Apagar o episódio leva também:</b> ${e.indicacoes ? e.indicacoes + ' ' + pl(e.indicacoes, 'indicação', 'indicações') : ''}${e.indicacoes && e.notas ? ' e ' : ''}${e.notas ? e.notas + ' ' + pl(e.notas, 'nota de revisão', 'notas de revisão') : ''}${e.versoes_mb ? ' e as versões de áudio da revisão' : ''}.</p>` : ''}
       <div class="esp-a"><button class="btn" data-purge="${e.id}" ${e.gerado_mb < 1 ? 'disabled' : ''} aria-label="Apagar os áudios gerados de ${esc(e.title)}">${I.trash}Apagar áudios gerados</button>
         <button class="btn" data-delep="${e.id}" data-kind="${e.kind}" aria-label="Apagar o episódio ${esc(e.title)}">${I.trash}Apagar episódio</button></div></div>`;
   $app.innerHTML = shell('espaco', `${S.demo ? '<div class="banner">Demonstração: os dados são fictícios.</div>' : ''}<div class="wrap">
@@ -1451,10 +1455,10 @@ async function espacoPage() {
       <p><b>${fmtMB(d.livre_mb)} livres</b> de ${fmtMB(d.total_mb)}${low ? ' · quase cheio: sem espaço o AAF e os uploads falham' : ''}</p></div>
     <p class="section-t" style="margin-top:24px">Episódios, do maior para o mais pequeno</p>
     <div class="esp-l">${d.episodios.length ? d.episodios.map(row).join('') : '<div class="card empty">Não há episódios no servidor.</div>'}</div>
-    <p class="note" style="margin-top:16px"><b>Apagar áudios gerados</b> remove os sons, as músicas, as exportações e a montagem. Os takes, o guião e as notas ficam, e os sons e músicas podem ser gerados outra vez (gasta créditos da ElevenLabs).<br><b>Apagar episódio</b> remove a gravação e os sons. O guião, as indicações e as notas da Redação ficam 30 dias na reciclagem (Administração) e podem ser restaurados.</p></div>`);
+    <p class="note" style="margin-top:16px"><b>Apagar áudios gerados</b> remove os sons, as músicas, as exportações e a montagem. Os takes, o guião e as notas ficam, e os sons e músicas podem ser gerados outra vez (gasta créditos da ElevenLabs).<br><b>Apagar episódio</b> remove só esse episódio: a gravação, os sons, as versões de áudio da revisão, as indicações e as notas. Os textos (guião, indicações e notas) ficam 30 dias na reciclagem (Administração) e podem ser restaurados; os áudios não.</p></div>`);
   const done = () => { S.list = null; espacoPage(); };
   $app.querySelectorAll('[data-purge]').forEach(b => holdDelete(b, () => api(`/api/episodes/${b.dataset.purge}/purge-generated`, { method: 'POST' }).then(done).catch(e => alert(e.message)), 'Apagar os áudios gerados deste episódio?'));
-  $app.querySelectorAll('[data-delep]').forEach(b => holdDelete(b, () => api(b.dataset.kind === 'review' ? `/api/review/episodes/${b.dataset.delep}` : `/api/episodes/${b.dataset.delep}`, { method: 'DELETE' }).then(done).catch(e => alert('Não foi possível apagar: ' + e.message)), 'Apagar este episódio? A gravação e os sons apagam-se. O guião, as indicações e as notas ficam 30 dias na reciclagem e o administrador pode restaurá-los.'));
+  $app.querySelectorAll('[data-delep]').forEach(b => holdDelete(b, () => api(b.dataset.kind === 'review' ? `/api/review/episodes/${b.dataset.delep}` : `/api/episodes/${b.dataset.delep}`, { method: 'DELETE' }).then(done).catch(e => alert('Não foi possível apagar: ' + e.message)), 'Apagar este episódio? Apaga-se também a revisão (as versões de áudio) e as indicações deste episódio, e nenhum outro. Os textos (guião, indicações e notas) ficam 30 dias na reciclagem e o administrador pode restaurá-los. A gravação, os sons e as versões de áudio não voltam.'));
 }
 
 /* Apagar = manter premido (padrão "hold to delete"): enche devagar, larga depressa; teclado continua a pedir confirmação */
@@ -2551,6 +2555,7 @@ async function home() {
     input.addEventListener('change', () => {
       const f = input.files[0]; box.classList.toggle('has', !!f);
       if (f) box.querySelector('small').textContent = `${f.name}, ${(f.size/1048576).toFixed(0)} MB`;
+      if (name === 'audio') document.getElementById('formNote').textContent = f && /\.(wav|aif|aiff)$/i.test(f.name) && f.size > 150e6 ? 'Dica: um WAV grande demora muito a enviar. Exportado em FLAC (sem perda de qualidade) fica cerca de metade e o AutoTake processa-o igual.' : '';
     });
   }
   form.addEventListener('submit', e => { e.preventDefault(); upload(form); });
@@ -2560,16 +2565,33 @@ function upload(form) {
   const fd = new FormData(form), bar = document.getElementById('bar'), note = document.getElementById('formNote'), go = document.getElementById('go');
   if (S.demo) { location.hash = '#/ep/demo'; return; }
   fd.append('project', PROJECT.id);
-  go.disabled = true; bar.hidden = false;
+  const af = form.elements.audio.files[0];
+  const mb = n => (n / 1048576).toFixed(n > 1e8 ? 0 : 1), clock = sec => sec < 90 ? Math.max(1, Math.round(sec)) + ' s' : Math.round(sec / 60) + ' min';
+  go.disabled = true; bar.hidden = false; bar.classList.add('big'); bar.firstChild.style.width = '0%';
+  [...form.elements].forEach(el => { if (el.type === 'file' || el.name === 'title') el.disabled = true; });
+  const guard = e => { e.preventDefault(); e.returnValue = ''; };
+  window.addEventListener('beforeunload', guard);
+  const undo = () => { window.removeEventListener('beforeunload', guard); [...form.elements].forEach(el => { el.disabled = false; }); go.disabled = false; bar.hidden = true; };
+  const t0 = Date.now(); let last = t0, lastLoaded = 0, speed = 0;
+  note.textContent = 'A começar o envio… Não feches esta página até chegar a 100%.';
   const xhr = new XMLHttpRequest();
   xhr.open('POST', '/api/episodes');
-  xhr.upload.onprogress = e => { if (e.lengthComputable) { const p = Math.round(e.loaded / e.total * 100); bar.firstChild.style.width = p + '%'; note.textContent = `A enviar, ${p}%`; } };
+  xhr.upload.onprogress = e => {
+    if (!e.lengthComputable) return;
+    const now = Date.now(), p = e.loaded / e.total * 100;
+    if (now - last >= 700) { const inst = (e.loaded - lastLoaded) / ((now - last) / 1000); speed = speed ? speed * .6 + inst * .4 : inst; last = now; lastLoaded = e.loaded; }
+    bar.firstChild.style.width = p.toFixed(1) + '%';
+    const eta = speed > 0 ? ` · faltam ~${clock((e.total - e.loaded) / speed)}` : '';
+    note.textContent = `A enviar ${mb(e.loaded)} de ${mb(e.total)} MB (${Math.floor(p)}%)${speed > 0 ? ' · ' + (speed / 1048576).toFixed(1) + ' MB/s' : ''}${eta}. Não feches esta página.`;
+  };
+  xhr.upload.onload = () => { bar.firstChild.style.width = '100%'; note.textContent = 'Enviado. O servidor está a guardar a gravação… quase lá.'; };
   xhr.onload = () => {
+    undo();
     if (xhr.status < 300) { location.hash = '#/ep/' + JSON.parse(xhr.responseText).id; return; }
     let m = 'O envio falhou.'; try { m = JSON.parse(xhr.responseText).detail } catch {}
-    note.textContent = m; go.disabled = false; bar.hidden = true;
+    note.textContent = m;
   };
-  xhr.onerror = () => { note.textContent = 'O envio falhou. Verifica a ligação e tenta outra vez.'; go.disabled = false; bar.hidden = true; };
+  xhr.onerror = () => { undo(); note.textContent = 'O envio falhou. Verifica a ligação e tenta outra vez.'; };
   xhr.send(fd);
 }
 
@@ -2599,7 +2621,7 @@ function renderProcessing(id, st) {
   const k = STAGES.findIndex(s => s[0] === st.status), err = st.status === 'erro';
   const rows = STAGES.slice(0, -1).map(([key, label], i) => {
     const cls = err ? (i < 3 ? '' : '') : i < k ? 'done' : i === k ? 'now' : '';
-    return `<div class="stage ${cls}"><span class="ic">${cls === 'done' ? I.check : ''}</span>${label}</div>`;
+    return `<div class="stage ${cls}"><span class="ic">${cls === 'done' ? I.check : ''}</span><span>${label}${cls === 'now' && st.message ? `<span class="sm">${esc(st.message)}</span>` : ''}</span></div>`;
   }).join('');
   $app.innerHTML = shell('autotake', topbar({ left: backLink, title: S.ep.meta.title }) + `
     <div class="wrap"><div class="card proc">

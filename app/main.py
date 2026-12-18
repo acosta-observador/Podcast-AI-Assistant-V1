@@ -732,7 +732,10 @@ def storage():
             continue
         meta = read_json(d / "meta.json", {}) or {}
         total, gen, rev = _size(d), _generated_size(d), _size(d / "review")
-        eps.append({"id": d.name, "title": meta.get("title", d.name), "kind": meta.get("kind", "autotake"),
+        rvj = read_json(d / "review.json", {}) or {}
+        inj = read_json(d / "indications.json", {"items": []}) or {}
+        eps.append({"notas": len(rvj.get("notes", [])) if isinstance(rvj, dict) else 0, "indicacoes": len(inj.get("items", [])) if isinstance(inj, dict) else 0,
+                    "id": d.name, "title": meta.get("title", d.name), "kind": meta.get("kind", "autotake"),
                     "project": projs.get(meta.get("project") or DEFAULT_PROJECT["id"], ""),
                     "total_mb": mb(total), "gerado_mb": mb(gen), "versoes_mb": mb(rev), "original_mb": mb(max(0, total - gen - rev))})
     eps.sort(key=lambda e: -e["total_mb"])
