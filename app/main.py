@@ -565,7 +565,10 @@ def run_structure(d: Path, scene: int) -> None:
                                "e volta a carregar em Sonorizar.")
         planner, mood, reading = "analysis", asc["title"] if asc else "", []
         sig = analysis_tools.lines_sig(an, asc)
-        note = f"{skipped} linhas de som não entraram: o parágrafo não tem take do narrador." if skipped else ""
+        fate = analysis_tools.lines_fate(an, asc, {b["block"] for b in tl["blocks"]}) if asc else {"nolink": 0, "notake": 0}
+        note = (f"{skipped} linhas de som não entraram: " + ", ".join(
+            x for x in (f"{fate['nolink']} em parágrafos que o AutoTake não reconhece (o texto do guião mudou desde que foi processado: usa Voltar a alinhar com o guião)" if fate["nolink"] else "",
+                        f"{fate['notake']} em parágrafos sem take escolhido na gravação (vê o Mapa da gravação no AutoTake)" if fate["notake"] else "") if x) + ".") if skipped else ""
         by_block = {b["block"]: b for b in tl["blocks"]}
         for c in cues:
             b = by_block.get(c["block"])
@@ -1988,9 +1991,14 @@ def get_structure(eid: str):
     sigs = {str(x["n"]): analysis_tools.lines_sig(an, x) for x in an.get("scenes", [])}
     structure = read_struct(d)
     structure["clips"] = repositioned(structure["clips"], tl)
+    analysis_tools.link_blocks(an["items"], result["blocks"])
+    have = {b["block"] for b in tl["blocks"]}
+    fate = {str(x["n"]): analysis_tools.lines_fate(an, x, have) for x in an.get("scenes", [])}
+    lost = {"planned": sum(planned.values()), "ok": sum(f["ok"] for f in fate.values()), "nolink": sum(f["nolink"] for f in fate.values()),
+            "notake": sum(f["notake"] for f in fate.values())}
     mm = read_maestro(d)
     music = {"busy": maestro_busy(d), "status": mm.get("status"), "message": mm.get("message", ""), "done": mm.get("done", 0), "total": mm.get("total", 0)}
-    return {"meta": read_json(d / "meta.json"), "structure": structure, "timeline": tl, "planned": planned, "sigs": sigs, "has_analysis": True, "music": music,
+    return {"meta": read_json(d / "meta.json"), "structure": structure, "timeline": tl, "planned": planned, "sigs": sigs, "has_analysis": True, "music": music, "fate": fate, "lost": lost,
             "ready": bool(API_KEY), "claude": bool(ANTHROPIC_KEY), "missing": [] if API_KEY else ["ELEVENLABS_API_KEY"]}
 
 

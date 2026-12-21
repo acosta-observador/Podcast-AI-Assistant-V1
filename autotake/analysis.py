@@ -22,18 +22,39 @@ AMB_PREFIX = re.compile(r"^(ambiente|ambience)\s*:\s*", re.I)
 
 # ---------- itens e cenas ----------
 def link_blocks(items: list[dict], blocks: list[dict]) -> None:
-    """Liga cada parágrafo de narração ao bloco do AutoTake com o mesmo texto (a Estrutura Plus mede o tempo por blocos)."""
+    """Liga cada parágrafo de narração ao bloco do AutoTake com o mesmo texto (a Estrutura Plus mede o tempo por blocos).
+    Primeiro texto igual; o que sobrar liga-se ao bloco livre mais parecido (guião ligeiramente mexido depois de processado)."""
+    import difflib
+
     def norm(t: str) -> str:
         return re.sub(r"\s+", " ", t).strip().lower()
     pool: dict[str, list[int]] = {}
     for b in blocks:
         pool.setdefault(norm(b["text"]), []).append(b["index"])
+    used: set[int] = set()
     for it in items:
         it.pop("block", None)
         if it["type"] == "narracao":
             lst = pool.get(norm(it["text"]))
             if lst:
                 it["block"] = lst.pop(0)
+                used.add(it["block"])
+    free = [(b["index"], norm(b["text"])) for b in blocks if b["index"] not in used]
+    if not free:
+        return
+    for it in items:
+        if it["type"] != "narracao" or "block" in it or not free:
+            continue
+        nt, best, bi = norm(it["text"]), 0.0, None
+        for k, (idx, nb) in enumerate(free):
+            sm = difflib.SequenceMatcher(None, nt, nb, autojunk=False)
+            if sm.real_quick_ratio() < 0.8 or sm.quick_ratio() < 0.8:
+                continue
+            r = sm.ratio()
+            if r > best:
+                best, bi = r, k
+        if bi is not None and best >= 0.82:
+            it["block"] = free.pop(bi)[0]
 
 
 _AUTO_TITLE = re.compile(r"^(cena|scene)\s*\d+$", re.I)
@@ -164,6 +185,22 @@ def scene_lines(an: dict, sc: dict) -> dict[int, list[dict]]:
 
 def count_lines(an: dict, sc: dict) -> int:
     return sum(len(v) for v in scene_lines(an, sc).values())
+
+
+def lines_fate(an: dict, sc: dict, timed_blocks: set) -> dict:
+    """Das linhas de som de uma cena: quantas podem entrar na linha do tempo e porque é que as outras não (precisa de link_blocks feito)."""
+    items = {it["id"]: it for it in an["items"]}
+    out = {"ok": 0, "nolink": 0, "notake": 0, "notake_paras": []}
+    for iid, ls in scene_lines(an, sc).items():
+        blk = items[iid].get("block")
+        if blk is None:
+            out["nolink"] += len(ls)
+        elif blk not in timed_blocks:
+            out["notake"] += len(ls)
+            out["notake_paras"].append(blk)
+        else:
+            out["ok"] += len(ls)
+    return out
 
 
 def lines_sig(an: dict, sc: dict) -> str:

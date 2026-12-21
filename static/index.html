@@ -2142,6 +2142,7 @@ function renderStructure() {
           ${scene ? `<button class="btn blue" id="create" ${S.demo || busy || d.missing.length ? 'disabled' : ''}>${I.spark}${busy ? 'A sonorizar…' : 'Sonorizar cena'}</button>` : ''}
         </div></div>
       ${st.status === 'erro' ? `<div class="errbox" style="margin:0 0 16px">${esc(st.message)}</div>` : ''}
+      ${d.lost && d.lost.planned && d.lost.ok < d.lost.planned ? `<div class="errbox" style="margin:0 0 16px"><b>Só ${d.lost.ok} das ${d.lost.planned} linhas de som das Indicações podem entrar na linha do tempo.</b> ${d.lost.nolink ? `${d.lost.nolink} estão em parágrafos que o AutoTake não reconhece (o guião mudou desde que foi processado: no AutoTake usa “Voltar a alinhar com o guião”). ` : ''}${d.lost.notake ? `${d.lost.notake} estão em parágrafos sem take escolhido (vê o <a href="#/ep/${ST.id}">Mapa da gravação</a> no AutoTake). ` : ''}As outras entram quando o parágrafo tiver take.</div>` : ''}
       ${mus.message && !mus.busy ? `<div class="errbox" style="margin:0 0 16px"><b>Música:</b> ${esc(mus.message)}</div>` : ''}
       <div class="scn-bar">${chips}</div>
       ${st.note ? `<div class="errbox" style="margin:0 0 16px">${esc(st.note)}</div>` : ''}
