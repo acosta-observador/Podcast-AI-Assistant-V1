@@ -2385,6 +2385,25 @@ def add_indication(eid: str, body: dict = Body(...)):
     return made
 
 
+@app.post("/api/episodes/{eid}/indications/clear-claude")
+def clear_claude_indications(eid: str):
+    """Apaga todas as indicações feitas pelo Claude (sugestões e as que já foram aceites), para pedir outras. As da Redação e da
+    Sonoplastia ficam. Guarda antes uma cópia de segurança. Os sons já gerados no Esqueleto não se mexem."""
+    d = ep_dir(eid)
+    ip = indic_path(d)
+    mine = lambda i: i.get("src") == "claude" or i.get("author") == "Claude"
+    if ip.exists() and any(mine(i) for i in read_indic(d)["items"]):
+        write_json(d / f"indications.backup-{int(time.time())}.json", read_json(ip))
+    gone = {}
+
+    def apply(ind):
+        keep = [i for i in ind["items"] if not mine(i)]
+        gone["n"] = len(ind["items"]) - len(keep)
+        ind["items"] = keep
+    update_indic(d, apply)
+    return {"ok": True, "removed": gone["n"]}
+
+
 @app.patch("/api/episodes/{eid}/indications/{iid}")
 def patch_indication(eid: str, iid: str, body: dict = Body(...)):
     """Texto (a Redação) ou estado e resposta (a Sonoplastia)."""

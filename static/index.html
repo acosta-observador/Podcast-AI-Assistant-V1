@@ -1338,6 +1338,7 @@ function renderIndic() {
         <p class="page-s" style="font-size:15px;margin-top:4px">${total ? `${total} ${pl(total, 'indicação', 'indicações')}${open ? `, ${open} por tratar` : ', todas tratadas'}` : 'Seleciona texto no guião ou clica em + para escrever a primeira indicação.'}</p></div>
       ${dir ? '' : `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><select id="dens" aria-label="Densidade dos sons" title="Quantos sons o Claude sugere: Seco (1 por momento), Normal (sequências e camadas nos momentos importantes), Rico (3 a 5 por momento e ambientes com várias camadas; gasta mais créditos)" style="height:40px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 10px;font:inherit;color:var(--text)">${[['seco', 'Seco'], ['normal', 'Normal'], ['rico', 'Rico']].map(([v, n]) => `<option value="${v}" ${(localStorage.getItem('pp_dens') || 'normal') === v ? 'selected' : ''}>${n}</option>`).join('')}</select><button class="btn blue" id="claude" ${S.demo || claudeBusy || !d.claude ? 'disabled' : ''} title="${d.claude ? 'O Claude lê o guião e acrescenta indicações de som, sem apagar as que já existem' : 'Falta a chave da Anthropic no servidor'}">${I.spark}${claudeBusy ? 'O Claude está a ler…' : 'Pedir indicações ao Claude'}</button>
         <a class="btn" href="#/estrutura/${IN.id}">${I.layers}Esqueleto</a></div>`}</div>
+    ${!dir && IN.data.indications.some(i => i.src === 'claude' || i.author === 'Claude') ? `<p style="margin:0 0 12px"><button class="chip" id="delclaude" title="Apaga todas as indicações feitas pelo Claude (as da Redação e da Sonoplastia ficam) para pedires outras">${I.trash}Apagar as ${IN.data.indications.filter(i => i.src === 'claude' || i.author === 'Claude').length} indicações do Claude</button></p>` : ''}
     ${sugs.length ? `<p style="margin:0 0 12px"><button class="chip" id="sugtog">${I.spark}${IN.showSug ? 'Esconder' : 'Ver'} as ${sugs.length} ${pl(sugs.length, 'sugestão', 'sugestões')} do Claude</button></p>` : ''}
     ${claudeBusy ? `<p class="st-note" style="margin:0 0 12px">${esc(an.status === 'a resumir cenas' ? 'O Claude está a ler o episódio…' : `A sugerir indicações, ${an.done} de ${an.total} cenas…`)}</p>` : ''}
     ${an.status === 'erro' ? `<div class="errbox" style="margin:0 0 12px">${esc(an.message)}</div>` : ''}${Object.entries(an.errors || {}).map(([n, m]) => `<div class="errbox" style="margin:0 0 12px">Cena ${n}: ${esc(m)}</div>`).join('')}
@@ -1368,6 +1369,12 @@ function renderIndic() {
   if (cb) cb.onclick = async () => {
     if (!(await askConfirm({ title: 'Pedir indicações ao Claude?', text: 'O Claude lê o guião e acrescenta indicações de som a cada cena. As que já existem não se apagam.', ok: 'Pedir' }))) return;
     try { await api(`/api/episodes/${IN.id}/analysis/run`, jsonOpts('POST', { scene: 'all', replace: true, density: document.getElementById('dens').value })); } catch (e) { alert(e.message); return; }
+    loadIndic();
+  };
+  const dc = document.getElementById('delclaude'); if (dc) dc.onclick = async () => {
+    const n = IN.data.indications.filter(i => i.src === 'claude' || i.author === 'Claude').length;
+    if (!(await askConfirm({ title: `Apagar as ${n} indicações do Claude?`, text: 'Só as do Claude (sugestões e as que já aceitaste). As da Redação e da Sonoplastia ficam. Os sons já gerados no Esqueleto não se alteram. Depois podes pedir outras ao Claude.', ok: 'Apagar' }))) return;
+    try { await api(`/api/episodes/${IN.id}/indications/clear-claude`, { method: 'POST' }); } catch (e) { alert(e.message); return; }
     loadIndic();
   };
   const st = document.getElementById('sugtog'); if (st) st.onclick = () => { IN.showSug = !IN.showSug; IN.sugOpen.clear(); renderIndic(); };
