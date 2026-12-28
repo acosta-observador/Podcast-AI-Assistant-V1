@@ -1842,8 +1842,9 @@ async function bindScript(ver, seek) {
   const scenes = [...sc.scenes].sort((x, y) => x.from - y.from), sceneOf = id => scenes.filter(x => x.from <= id).pop() || null;
   let last = 0;
   const items = sc.items.map(it => {                    // a hora vem do AutoTake; ajusta ao início de cena marcado nesta versão
-    const s0 = sceneOf(it.id), off = !synced && s0 && vs[s0.n] != null ? vs[s0.n] - s0.start : 0;
-    if (it.t != null) last = it.t + off; return { ...it, s0, at: Math.max(0, last) };
+    const s0 = sceneOf(it.id), off = !synced && s0 && vs[s0.n] != null && s0.start != null ? vs[s0.n] - s0.start : 0;
+    if (it.t != null) last = it.t + off; else if (!synced && s0 && vs[s0.n] != null) last = Math.max(last, vs[s0.n]);
+    return { ...it, s0, at: Math.max(0, last) };
   });
   let curScene = null;
   const status = () => sc.sync === 'pending' ? '<div class="sp-st">A ligar o guião à voz do episódio… (a transcrever, pode demorar uns minutos)</div>'

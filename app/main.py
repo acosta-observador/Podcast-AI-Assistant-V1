@@ -2498,17 +2498,22 @@ def _scenes_source(d: Path):
     """Pasta do episódio do AutoTake de onde vêm as cenas: o próprio, ou aquele a que este episódio de revisão está ligado."""
     _link_by_title(d)
     meta = read_json(d / "meta.json", {})
-    for cand in (d, DATA / str(meta.get("scenes_from") or "-")):
-        if cand.is_dir() and read_json(cand / "result.json"):
+    cands = [c for c in (d, DATA / str(meta.get("scenes_from") or "-")) if c.is_dir()]
+    for cand in cands:
+        if read_json(cand / "result.json"):
+            return cand
+    for cand in cands:                                  # sem gravação no AutoTake: o texto do guião continua a servir
+        name = read_json(cand / "meta.json", {}).get("script_file")
+        if name and (cand / name).exists():
             return cand
     return None
 
 
 def _scenes_from_script(d: Path) -> list[dict]:
     src = _scenes_source(d)
-    if not src:
+    result = read_json(src / "result.json") if src else None
+    if not result:
         return []
-    result = read_json(src / "result.json")
     tl = sounddesign.timeline(result, read_json(src / "selections.json", {}), scenes_of(src, result))
     return [{"n": sc["n"], "title": sc["title"], "start": sc["start"]} for sc in tl["scenes"]]
 
@@ -2722,12 +2727,14 @@ def get_review(eid: str):
             update_review(d, lambda r, vid=v["id"], pk=peaks: (_version(r, vid) or {}).update(peaks=pk))
             v["peaks"] = peaks
     for v in rv["versions"]:                       # versões carregadas antes de haver cenas: preenche uma vez, a partir do guião
-        if v["state"] == "pronto" and "scenes" not in v:
+        if v["state"] == "pronto" and not v.get("scenes"):
             marks = _clean_scenes(_scenes_from_script(d), v.get("duration") or 0)
+            if not marks:
+                continue
             update_review(d, lambda r, vid=v["id"], m=marks: (_version(r, vid) or {}).update(scenes=m))
             v["scenes"] = marks
     return {"meta": read_json(d / "meta.json"), "review": rv, "directors": members(),
-            "can_mix": bool(read_json(d / "result.json")), "can_scenes": _scenes_source(d) is not None}
+            "can_mix": bool(read_json(d / "result.json")) and bool((read_json(d / "meta.json") or {}).get("audio_file")), "can_scenes": _scenes_source(d) is not None}
 
 
 @app.post("/api/episodes/{eid}/review/versions")
@@ -2793,9 +2800,12 @@ def review_script(eid: str, v: str = ""):
         return {"available": False, "items": [], "scenes": []}
     result = read_json(src / "result.json")
     an = load_analysis(src)
-    analysis_tools.link_blocks(an["items"], result["blocks"])
-    tl = sounddesign.timeline(result, read_json(src / "selections.json", {}), scenes_of(src, result))
-    start = {b["block"]: b["start"] for b in tl["blocks"]}
+    start, scenes = {}, [{"n": sc["n"], "title": sc["title"], "start": None, "from": sc["from"]} for sc in an.get("scenes", [])]
+    if result:
+        analysis_tools.link_blocks(an["items"], result["blocks"])
+        tl = sounddesign.timeline(result, read_json(src / "selections.json", {}), scenes_of(src, result))
+        start = {b["block"]: b["start"] for b in tl["blocks"]}
+        scenes = [{"n": sc["n"], "title": sc["title"], "start": sc["start"], "from": a["from"]} for sc in tl["scenes"] for a in an["scenes"] if a["n"] == sc["n"]]
     sync, times, message = "none", {}, ""
     if re.fullmatch(r"v\d+", v):
         ver = _version(read_review(d), v)
@@ -2812,8 +2822,7 @@ def review_script(eid: str, v: str = ""):
     items = [{"id": it["id"], "type": it["type"], "text": it["text"], "speaker": it.get("speaker") or "",
               "t": times.get(str(it["id"])) if sync == "ok" else (round(start[it["block"]], 2) if it.get("block") in start else None)}
              for it in an["items"] if it["type"] in ("narracao", "entrevista")]
-    return {"available": True, "sync": sync, "message": message, "items": items, "scenes": [{"n": sc["n"], "title": sc["title"], "start": sc["start"], "from": a["from"]}
-                                                            for sc in tl["scenes"] for a in an["scenes"] if a["n"] == sc["n"]]}
+    return {"available": True, "sync": sync, "message": message, "items": items, "scenes": scenes}
 
 
 @app.post("/api/episodes/{eid}/review/versions/{vid}/sync")
@@ -3124,7 +3133,8 @@ def delete_episode(eid: str):
         (d / meta["audio_file"]).unlink(missing_ok=True)
         meta.pop("audio_file", None)
         write_json(d / "meta.json", meta)
-    for f in ("result.json", "state.json", "selections.json", "reviewed.json", "export.json", "maestro.json", "structure.json", "verify.json"):
+    # result.json e selections.json ficam: são pequenos e a Revisão vai lá buscar o guião, as cenas e as horas
+    for f in ("state.json", "export.json", "maestro.json", "structure.json", "verify.json"):
         (d / f).unlink(missing_ok=True)
     set_state(d, status="só guião", message="")
     return {"ok": True}
